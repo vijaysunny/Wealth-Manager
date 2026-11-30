@@ -17,15 +17,20 @@ export default function Chip({
   icon,
   tone = 'default',
   testID,
+  wrap = false,
 }) {
   const t = useTokens();
   const tag = tone === 'tag';
   const bg = selected ? t.primary : tag ? t.primarySoft : t.card;
   const fg = selected ? t.onPrimary : tag ? t.primary : t.text;
   const inner = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 36 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: wrap ? 40 : 36 }}>
       {icon ? <Ionicons name={icon} size={16} color={fg} style={{ marginRight: space.xs }} /> : null}
-      <Text numberOfLines={1} style={{ color: fg, fontFamily: fonts.medium, fontSize: 14 }}>
+      {/* wrap (Phase 15 B3): the label is never cut; a very long name wraps inside the chip. */}
+      <Text
+        numberOfLines={wrap ? undefined : 1}
+        style={{ color: fg, fontFamily: fonts.medium, fontSize: wrap ? 15 : 14, flexShrink: 1 }}
+      >
         {label}
       </Text>
     </View>
@@ -44,6 +49,7 @@ export default function Chip({
         backgroundColor: bg,
         marginRight: space.sm,
         marginBottom: space.sm,
+        ...(wrap ? { maxWidth: '100%', paddingVertical: 2 } : {}),
       }}
     >
       {onPress ? (
@@ -53,6 +59,7 @@ export default function Chip({
           accessibilityState={{ selected }}
           onPress={onPress}
           hitSlop={{ top: 4, bottom: 4 }}
+          style={wrap ? { flexShrink: 1 } : undefined}
         >
           {inner}
         </Pressable>

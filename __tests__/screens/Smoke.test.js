@@ -207,10 +207,10 @@ describe('AddAssetScreen (A6)', () => {
   test('choosing Wallet shows wallet type, provider and funding-bank choices', async () => {
     render(<AddAssetScreen navigation={nav()} route={{ params: {} }} />);
     fireEvent.press(await screen.findByText('Wallet'));
-    expect(screen.getByText('WALLET TYPE')).toBeTruthy();
+    expect(screen.getByText('Wallet type')).toBeTruthy();
     expect(screen.getByText('FASTag')).toBeTruthy();
     expect(screen.getByText('PhonePe')).toBeTruthy();
-    expect(await screen.findByText('Axis Bank')).toBeTruthy();
+    expect(await screen.findByText('Axis')).toBeTruthy();
   });
 
   test("B3: kind fd opens the FD form; saving stores principal, rate, dates and today's value", async () => {
@@ -220,7 +220,7 @@ describe('AddAssetScreen (A6)', () => {
     fireEvent.changeText(screen.getByLabelText('Amount deposited'), '100000');
     fireEvent.changeText(screen.getByLabelText('Interest rate'), '7');
     fireEvent.press(screen.getByText('Monthly'));
-    fireEvent.press(screen.getByText('Save Asset'));
+    fireEvent.press(screen.getByText('Add fixed deposit'));
     await waitFor(() => expect(n.goBack).toHaveBeenCalled());
     const fd = JSON.parse(await Storage.getItem('user_wealth_accounts')).find((a) => a.name === 'SBI FD');
     expect(fd).toMatchObject({
@@ -236,15 +236,77 @@ describe('AddAssetScreen (A6)', () => {
   test('B3: RD needs months; mutual fund shows Platform', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     render(<AddAssetScreen navigation={nav()} route={{ params: { kind: 'fd' } }} />);
-    fireEvent.press(await screen.findByText('Recurring Deposit'));
+    fireEvent.press(await screen.findByText('Recurring deposit'));
     fireEvent.changeText(screen.getByPlaceholderText('e.g. SBI FD 2027'), 'RD');
     fireEvent.changeText(screen.getByLabelText('Monthly instalment'), '1000');
     fireEvent.changeText(screen.getByLabelText('Interest rate'), '7');
-    fireEvent.press(screen.getByText('Save Asset'));
+    fireEvent.press(screen.getByText('Add recurring deposit'));
     expect(alert).toHaveBeenCalledWith('Error', 'Enter the number of months');
-    fireEvent.press(screen.getByText('Mutual Fund'));
+    fireEvent.press(screen.getByText('Mutual fund'));
     expect(screen.getByLabelText('Platform')).toBeTruthy();
     alert.mockRestore();
+  });
+});
+
+describe('AddAssetScreen (Phase 15 B3)', () => {
+  const AddAssetScreen = require('../../screens/AddAssetScreen').default;
+  const { ThemeProvider } = require('../../components/Theme');
+  const { StyleSheet, Text: RNText } = require('react-native');
+  const LABELS = [
+    'Mutual fund',
+    'Stocks / Equity',
+    'Gold / Silver',
+    'Bank account',
+    'Fixed deposit',
+    'Recurring deposit',
+    'Cash',
+    'Wallet',
+    'Provident fund',
+    'Real estate',
+    'Credit card',
+    'Loan',
+  ];
+  test('every type label renders in full and every Text has an app font', async () => {
+    const { UNSAFE_getAllByType } = render(
+      <ThemeProvider>
+        <AddAssetScreen navigation={nav()} route={{ params: {} }} />
+      </ThemeProvider>
+    );
+    for (const l of LABELS) expect(await screen.findByText(l)).toBeTruthy();
+    fireEvent.press(screen.getByText('Wallet'));
+    expect(screen.getByText('MobiKwik')).toBeTruthy();
+    for (const el of UNSAFE_getAllByType(RNText)) {
+      expect(StyleSheet.flatten(el.props.style)?.fontFamily).toBeTruthy();
+    }
+  });
+  test('Loan opens the Liabilities loan form', async () => {
+    const n = nav();
+    render(<AddAssetScreen navigation={n} route={{ params: {} }} />);
+    fireEvent.press(await screen.findByText('Loan'));
+    expect(n.navigate).toHaveBeenCalledWith('LoanEdit');
+    expect(screen.getByText('Add mutual fund')).toBeTruthy();
+  });
+  test('stored type values are unchanged; a wallet with no name takes its type', async () => {
+    const n = nav();
+    render(<AddAssetScreen navigation={n} route={{ params: {} }} />);
+    fireEvent.press(await screen.findByText('Bank account'));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'HDFC');
+    fireEvent.changeText(screen.getByLabelText('Balance now'), '500');
+    fireEvent.press(screen.getByText('Add bank account'));
+    await waitFor(() => expect(n.goBack).toHaveBeenCalled());
+    expect((await accounts()).find((a) => a.name === 'HDFC')).toMatchObject({
+      type: 'Bank Account',
+      balance: 500,
+    });
+    render(<AddAssetScreen navigation={n} route={{ params: {} }} />);
+    fireEvent.press((await screen.findAllByText('Wallet')).pop());
+    fireEvent.changeText(screen.getAllByLabelText('Balance now').pop(), '1250');
+    fireEvent.press(screen.getByText('Add wallet'));
+    await waitFor(() => expect(n.goBack).toHaveBeenCalledTimes(2));
+    expect((await accounts()).filter((a) => a.name === 'UPI Lite').pop()).toMatchObject({
+      type: 'Wallet',
+      balance: 1250,
+    });
   });
 });
 
