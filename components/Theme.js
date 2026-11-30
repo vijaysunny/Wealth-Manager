@@ -9,9 +9,10 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView as NativeSafeArea } from 'react-native-safe-area-context';
-import { tokens } from './tokens';
-const ThemeContext = createContext({ dark: false, setDark: () => {}, t: null });
-export const ThemeProvider = ({ children }) => {
+import { tokens, withAppFont } from './tokens';
+const ThemeContext = createContext({ dark: false, setDark: () => {}, t: null, appFont: true });
+/** appFont=false when the fonts failed to load: text then keeps the system font (B2). */
+export const ThemeProvider = ({ children, appFont = true }) => {
   const [dark, setValue] = useState(false);
   React.useEffect(() => {
     Storage.getItem('dark_mode')
@@ -22,7 +23,10 @@ export const ThemeProvider = ({ children }) => {
     await Storage.setItem('dark_mode', String(value));
     setValue(value);
   };
-  const value = useMemo(() => ({ dark, setDark, t: dark ? tokens.dark : tokens.light }), [dark]);
+  const value = useMemo(
+    () => ({ dark, setDark, t: dark ? tokens.dark : tokens.light, appFont }),
+    [dark, appFont]
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };
 /**
@@ -72,7 +76,7 @@ export const useThemeStyles = (base) => {
 };
 const themed = (Component) =>
   function ThemedPrimitive(props) {
-    const { dark } = useAppTheme();
+    const { dark, appFont = true } = useAppTheme();
     const map = (style) => {
       const flat = StyleSheet.flatten(style) || {};
       return dark
@@ -83,10 +87,15 @@ const themed = (Component) =>
     const isText = Component === NativeText || Component === NativeInput;
     // Always set a text colour: with no colour, Android in system dark mode draws near-white text (A1).
     const defaults = isText ? { color: t.text } : {};
+    const style =
+      isText && appFont ? withAppFont([defaults, map(props.style)]) : [defaults, map(props.style)];
+    // B2: big system font sizes still grow text, but can't push chips and buttons past their layout.
+    const scale = isText && props.maxFontSizeMultiplier === undefined ? { maxFontSizeMultiplier: 1.4 } : {};
     return (
       <Component
+        {...scale}
         {...props}
-        style={[defaults, map(props.style)]}
+        style={style}
         contentContainerStyle={props.contentContainerStyle ? map(props.contentContainerStyle) : undefined}
         placeholderTextColor={
           Component === NativeInput ? (props.placeholderTextColor ?? t.placeholder) : undefined

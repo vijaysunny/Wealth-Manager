@@ -77,6 +77,31 @@ export const fonts = {
   bold: 'Inter_700Bold',
 };
 
+const flattenStyle = (style) => {
+  if (!style) return {};
+  if (Array.isArray(style)) return style.reduce((acc, s) => Object.assign(acc, flattenStyle(s)), {});
+  return typeof style === 'object' ? { ...style } : {};
+};
+const WEIGHT_FONT = {
+  700: fonts.bold,
+  bold: fonts.bold,
+  800: fonts.bold,
+  900: fonts.bold,
+  600: fonts.semibold,
+  500: fonts.medium,
+};
+/**
+ * Phase 15 B2: give a text style the app font. Without a fontFamily Android uses the phone maker's
+ * font, which some phones measure narrower than they draw (labels get cut). The Inter file is picked
+ * from fontWeight, and fontWeight is dropped (Android would otherwise draw the wrong file).
+ */
+export const withAppFont = (style) => {
+  const flat = flattenStyle(style);
+  if (flat.fontFamily) return flat;
+  const { fontWeight, ...rest } = flat;
+  return { ...rest, fontFamily: WEIGHT_FONT[String(fontWeight)] || fonts.body };
+};
+
 export const type = {
   display: { fontFamily: fonts.display, fontSize: 34 },
   title: { fontFamily: fonts.display, fontSize: 22 },

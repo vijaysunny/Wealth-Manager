@@ -81,3 +81,42 @@ test('C2: useAppTheme returns the token palette for the mode', async () => {
   expect(seen.dark).toBe(true);
   expect(seen.t).toBe(tokens.dark);
 });
+
+describe('app font (Phase 15 B2)', () => {
+  const flat = (el) => StyleSheet.flatten(el.props.style);
+  test('Text with no fontFamily gets Inter from its weight', async () => {
+    await renderIn(false, <Text style={{ fontWeight: '700' }}>Bold</Text>);
+    expect(flat(screen.getByText('Bold')).fontFamily).toBe('Inter_700Bold');
+    expect(flat(screen.getByText('Bold')).fontWeight).toBeUndefined();
+  });
+  test('TextInput gets Inter too', async () => {
+    await renderIn(false, <TextInput placeholder="Name" />);
+    expect(flat(screen.getByPlaceholderText('Name')).fontFamily).toBe('Inter_400Regular');
+  });
+  test('an explicit fontFamily wins', async () => {
+    await renderIn(false, <Text style={{ fontFamily: 'SpaceGrotesk_700Bold' }}>Big</Text>);
+    expect(flat(screen.getByText('Big')).fontFamily).toBe('SpaceGrotesk_700Bold');
+  });
+  test('fonts failed to load: system font kept', async () => {
+    render(
+      <ThemeProvider appFont={false}>
+        <Text style={{ fontWeight: '700' }}>Sys</Text>
+      </ThemeProvider>
+    );
+    await act(async () => {});
+    expect(flat(screen.getByText('Sys')).fontFamily).toBeUndefined();
+    expect(flat(screen.getByText('Sys')).fontWeight).toBe('700');
+  });
+  test('maxFontSizeMultiplier defaults to 1.4 and can be overridden', async () => {
+    await renderIn(
+      false,
+      <>
+        <Text>Def</Text>
+        <Text maxFontSizeMultiplier={2}>Own</Text>
+      </>
+    );
+    expect(screen.getByText('Def').props.maxFontSizeMultiplier).toBe(1.4);
+    expect(screen.getByText('Own').props.maxFontSizeMultiplier).toBe(2);
+    expect(screen.getByText('Def').props.allowFontScaling).toBeUndefined();
+  });
+});

@@ -265,7 +265,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <Bootstrap>
-        <ThemeProvider>
+        <ThemeProvider appFont={!fontError}>
           <AppLock>
             <Onboarding>
               <View style={{ flex: 1 }}>
