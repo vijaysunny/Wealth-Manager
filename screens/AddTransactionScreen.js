@@ -30,6 +30,7 @@ import { addAttachment } from '../utils/Attachments';
 import { pickAnyFile, pickFromCamera } from '../utils/AttachmentPickers';
 import { parseAmount } from '../utils/Format';
 import { recentTags } from '../utils/Tags';
+import { dropUnreadable } from '../utils/MissedSms';
 import { shortAccountName } from '../utils/TransactionList';
 import { combineDateTime, formatDay, formatTime, isFuture } from '../utils/DateTime';
 import {
@@ -187,6 +188,8 @@ export default function AddTransactionScreen({ navigation, route, defaultType = 
         }
       }
       await Storage.setItem(LAST_ACCOUNT_KEY, String(account.id));
+      // D4 "Add by hand" from an SMS that couldn't be read: it leaves Review → Missed
+      if (params.fromUnreadable) await dropUnreadable(params.fromUnreadable).catch(() => null);
       navigation.goBack();
     } catch (err) {
       Alert.alert('Could not save', err.message);

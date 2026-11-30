@@ -270,3 +270,37 @@ export const tickedTotals = (items) =>
       },
       { out: 0, in: 0, count: 0 }
     );
+
+/** "just now", "5 min ago", "2 h ago", "yesterday", "3 days ago"; "" when never. Pure. */
+export const relativeTime = (at, now = Date.now()) => {
+  const t = Number(at);
+  if (!Number.isFinite(t) || t <= 0) return '';
+  const mins = Math.floor((now - t) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+};
+
+/** The Home sync row text: { title, sub } from the last automatic sync and the last Sync now. Pure. */
+export const syncStatus = ({ lastAuto, missed, now = Date.now() }) => {
+  const auto = Number(lastAuto) || 0;
+  const manual = Number(missed?.at) || 0;
+  const last = Math.max(auto, manual);
+  if (!last) return { title: 'SMS not checked yet', sub: 'Sync now reads your recent bank SMS' };
+  const title = `SMS checked ${relativeTime(last, now)}`;
+  if (manual && manual >= auto) {
+    const n = missed.read || 0;
+    const span = missed.since
+      ? `since ${formatDayShort(missed.since)}`
+      : `from the last ${missed.days || 7} days`;
+    return { title, sub: `Read ${n} bank message${n === 1 ? '' : 's'} ${span}` };
+  }
+  return { title, sub: 'New bank SMS are added automatically' };
+};
+const formatDayShort = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+};

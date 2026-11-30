@@ -26,6 +26,7 @@ import { useTokens } from '../components/Theme';
 import { fonts, radius, space } from '../components/tokens';
 import { Banner, Card, IconButton, TransactionRow } from '../components/ui';
 import { suppressNextLock } from '../utils/LockSuppress';
+import SyncRow from '../components/SyncRow';
 
 // Scan bill (B1): camera, then a new expense with the photo attached. Old SMS scan is in Settings.
 const QUICK = [
@@ -118,6 +119,9 @@ export default function HomeScreen({ navigation }) {
             />
           </View>
         </View>
+
+        {/* Phase 15 D2: Sync now + missed transactions */}
+        <SyncRow navigation={navigation} />
 
         {permWarnings.map((w) => (
           <Banner

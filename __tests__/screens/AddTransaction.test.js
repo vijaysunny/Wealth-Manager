@@ -224,3 +224,24 @@ test('All categories opens the full list', async () => {
   fireEvent.press(await screen.findByText('Rent'));
   expect(screen.getByRole('button', { name: 'Rent' }).props.accessibilityState.selected).toBe(true);
 });
+
+test('D4 Add by hand: saving drops the unreadable SMS from Review → Missed', async () => {
+  await Storage.setItem(
+    'sms_missed',
+    JSON.stringify({ items: [], unreadable: [{ id: 'u_abc', sender: 'X', body: 'INR 20 sent', date: 1 }] })
+  );
+  const n = nav();
+  render(
+    <AddTransactionScreen
+      navigation={n}
+      route={{
+        params: { type: 'income', prefill: { amount: '20', type: 'income' }, fromUnreadable: 'u_abc' },
+      }}
+    />
+  );
+  await waitFor(() => expect(screen.getByTestId('amount-input').props.value).toBe('20'));
+  expect(screen.getByText('Add income')).toBeTruthy();
+  fireEvent.press(screen.getByText('Save income'));
+  await waitFor(() => expect(n.goBack).toHaveBeenCalled());
+  expect(JSON.parse(await Storage.getItem('sms_missed')).unreadable).toEqual([]);
+});

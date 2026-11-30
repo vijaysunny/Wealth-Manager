@@ -37,6 +37,8 @@ import { accountInitials } from '../utils/TransactionList';
 import { emiSuggestions } from '../utils/LoanLink';
 import { loadDismissed } from '../utils/LoanService';
 import RefundMatchSheet from '../components/RefundMatchSheet';
+import MissedList from '../components/MissedList';
+import { loadMissed } from '../utils/MissedSms';
 import { payeeOf, payeeName, payeeKey, findSimilar } from '../utils/PayeeMatch';
 
 const SPENDABLE = ['Bank Account', 'Credit Card', 'Cash', 'Wallet'];
@@ -69,7 +71,9 @@ export default function ReviewAccountsScreen({ navigation, route }) {
   const [fromNotif, setFromNotif] = useState([]); // E3: categorised from notification buttons
   const [cats, setCats] = useState([]);
   const [similar, setSimilar] = useState(null); // { result, before, id } while the sheet is open
+  const [missed, setMissed] = useState(null); // D4: what Sync now found
   const load = useCallback(async () => {
+    setMissed(await loadMissed());
     setAccounts(JSON.parse((await Storage.getItem('user_wealth_accounts')) || '[]'));
     const all = await getAll();
     setRows(all);
@@ -84,6 +88,7 @@ export default function ReviewAccountsScreen({ navigation, route }) {
   );
 
   const groups = useMemo(() => discoverAccounts(rows), [rows]);
+  const missedCount = (missed?.items?.length || 0) + (missed?.unreadable?.length || 0);
   const checks = useMemo(() => checkItems(rows), [rows]);
   // E5: refund-like credits not yet matched to a purchase
   const refundHints = useMemo(
@@ -378,15 +383,20 @@ export default function ReviewAccountsScreen({ navigation, route }) {
         onOnlyThis={() => closeSimilar().catch(() => null)}
         onUpdate={applySimilar}
       />
-      <Text style={[styles.intro, { color: t.text2 }]}>
-        We read these accounts from your bank SMS. Add each one once and every matching transaction moves to
-        it.
-      </Text>
+      {tab === 'new' ? (
+        <Text style={[styles.intro, { color: t.text2 }]}>
+          We read these accounts from your bank SMS. Add each one once and every matching transaction moves to
+          it.
+        </Text>
+      ) : (
+        <View style={{ height: space.md }} />
+      )}
       <Segmented
         style={{ marginHorizontal: space.xl, marginBottom: space.md }}
         value={tab}
         onChange={setTab}
         options={[
+          ...(missedCount || tab === 'missed' ? [{ value: 'missed', label: `Missed · ${missedCount}` }] : []),
           { value: 'new', label: `Accounts · ${groups.length}` },
           {
             value: 'check',
@@ -394,7 +404,17 @@ export default function ReviewAccountsScreen({ navigation, route }) {
           },
         ]}
       />
-      {tab === 'new' ? (
+      {tab === 'missed' ? (
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
+          <MissedList
+            missed={missed}
+            accounts={accounts}
+            categories={cats}
+            navigation={navigation}
+            onChange={load}
+          />
+        </ScrollView>
+      ) : tab === 'new' ? (
         <FlatList
           data={groups}
           keyExtractor={(g) => g.signature}

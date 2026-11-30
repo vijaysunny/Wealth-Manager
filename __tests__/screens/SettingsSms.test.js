@@ -105,8 +105,12 @@ describe('C5.8 Settings layout', () => {
     expect(n.navigate).toHaveBeenCalledWith('Backup');
     fireEvent.press(screen.getByRole('button', { name: /^Categories/ }));
     expect(n.navigate).toHaveBeenCalledWith('Categories');
-    fireEvent.press(screen.getByRole('button', { name: 'Scan old SMS now' }));
-    expect(n.navigate).toHaveBeenCalledWith('ScanSms');
+    // D2: runs Sync now for 30 days, then opens Review → Missed
+    jest
+      .spyOn(require('../../utils/MissedSms'), 'findMissedSms')
+      .mockResolvedValue({ status: 'ok', found: 0 });
+    fireEvent.press(screen.getByRole('button', { name: /^Scan old SMS now/ }));
+    await waitFor(() => expect(n.navigate).toHaveBeenCalledWith('ReviewAccounts', { tab: 'missed' }));
     expect(screen.getByText('15')).toBeTruthy(); // default category count
   });
 });

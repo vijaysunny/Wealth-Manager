@@ -40,6 +40,7 @@ import { fonts, radius, space } from '../components/tokens';
 import { AppButton, AppSwitch, Banner, ListRow, Section } from '../components/ui';
 import { loadCategories } from './CategoriesScreen';
 import { suppressNextLock } from '../utils/LockSuppress';
+import { findMissedSms } from '../utils/MissedSms';
 
 const Group = ({ children, t }) => (
   <View
@@ -66,6 +67,20 @@ export default function SettingsScreen({ navigation }) {
   const [accCount, setAccCount] = useState(0);
   const [smsAutoTrack, setSmsAutoTrack] = useState(true); // the saved flag
   const [smsPermission, setSmsPermission] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  // D2: same as Sync now on Home, 30 days back; what it finds waits in Review → Missed
+  const scanOld = async () => {
+    if (scanning) return;
+    setScanning(true);
+    try {
+      const r = await findMissedSms({ days: 30 });
+      if (r.status === 'no_permission') Alert.alert('SMS', "Can't read SMS: permission is off.");
+      else if (r.status !== 'ok') Alert.alert('SMS', "Couldn't read SMS. Try again.");
+      else navigation.navigate('ReviewAccounts', { tab: 'missed' });
+    } finally {
+      setScanning(false);
+    }
+  };
   const [smsLastState, setSmsLastState] = useState('denied');
   const [walletReminder, setWalletReminder] = useState(false);
   const [catButtons, setCatButtons] = useState(true); // E3
@@ -259,7 +274,11 @@ export default function SettingsScreen({ navigation }) {
               onValueChange={toggleSmsTracking}
             />
             <Divider t={t} />
-            <ListRow label="Scan old SMS now" onPress={() => navigation.navigate('ScanSms')} />
+            <ListRow
+              label="Scan old SMS now"
+              value={scanning ? 'Checking…' : 'Last 30 days'}
+              onPress={scanOld}
+            />
             <Divider t={t} />
             <ListRow
               label="Review captured transactions"
