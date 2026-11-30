@@ -60,7 +60,7 @@ test('renders one card per discovered account and the Add all footer', async () 
   expect(screen.getByText('Axis Bank Credit Card ••9070')).toBeTruthy();
   expect(screen.getByText('SBI Credit Card ••1987')).toBeTruthy();
   expect(screen.getByText('Savings account · 12 transactions')).toBeTruthy();
-  expect(screen.getByText('New accounts · 3')).toBeTruthy();
+  expect(screen.getByText('Accounts · 3')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Add all 3 accounts' })).toBeTruthy();
 });
 
@@ -72,7 +72,7 @@ test('Add account on Axis resolves its 12 transactions and the card disappears',
   const onAxis = rows.filter((t) => t.bankName === 'Axis Bank' && t.accountType === 'Bank Account');
   expect(onAxis).toHaveLength(12);
   onAxis.forEach((t) => expect(t.accountUnresolved).toBeFalsy());
-  expect(screen.getByText('New accounts · 2')).toBeTruthy();
+  expect(screen.getByText('Accounts · 2')).toBeTruthy();
 });
 
 test('Add all empties the list', async () => {
@@ -209,5 +209,26 @@ describe('E3: categorised from notifications', () => {
       await screen.findByRole('button', { name: 'Apply Food to similar Local store transactions' })
     );
     await waitFor(() => expect(screen.queryByTestId('notif-similar')).toBeNull());
+  });
+});
+
+describe('Phase 15 C1', () => {
+  test('View details opens the right group; an unknown bank shows "?" and Add opens details', async () => {
+    await addMany([cap({ bankName: 'Unknown Bank', account: 'Unknown Bank', last4: '4417' })], {
+      balanceMode: 'captured',
+    });
+    const n = nav();
+    render(<ReviewAccountsScreen navigation={n} route={{ params: { tab: 'accounts' } }} />);
+    expect(await screen.findByText('Unknown bank ••4417')).toBeTruthy();
+    expect(screen.getByText('?')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'View details of Axis Bank ••0973' }));
+    expect(n.navigate).toHaveBeenCalledWith('ReviewAccountDetail', {
+      signature: 'Bank Account|axis bank|0973||',
+    });
+    fireEvent.press(screen.getByRole('button', { name: 'Add Unknown bank ••4417' }));
+    expect(n.navigate).toHaveBeenLastCalledWith('ReviewAccountDetail', {
+      signature: 'Bank Account|unknown bank|4417||',
+    });
+    expect((await getAll()).find((t) => t.last4 === '4417').accountUnresolved).toBe(true);
   });
 });

@@ -24,7 +24,7 @@ import {
 import { loadCategorised, dropCategorised } from '../utils/NotificationActions';
 import UpdateSimilarSheet from '../components/UpdateSimilarSheet';
 import { showSnackbar } from '../utils/Snackbar';
-import { discoverAccounts, checkItems } from '../utils/AccountDiscovery';
+import { discoverAccounts, checkItems, groupLabel, isUnknownBank } from '../utils/AccountDiscovery';
 import { describeCapture, reviewHint, debitCardQuestion } from '../utils/ReviewText';
 import { formatMoney } from '../utils/Format';
 import { useTokens } from '../components/Theme';
@@ -57,7 +57,11 @@ export default function ReviewAccountsScreen({ navigation, route }) {
   const t = useTokens();
   const [rows, setRows] = useState([]);
   const [accounts, setAccounts] = useState([]);
-  const [tab, setTab] = useState(route?.params?.tab || 'new');
+  // C1: 'missed' | 'new' (Accounts) | 'check'; 'accounts' is accepted too
+  const [tab, setTab] = useState(() => {
+    const p = route?.params?.tab;
+    return p === 'accounts' ? 'new' : p || 'new';
+  });
   const [busy, setBusy] = useState(false);
   const [linking, setLinking] = useState(null); // group being linked to an existing account
 
@@ -155,13 +159,23 @@ export default function ReviewAccountsScreen({ navigation, route }) {
     : [];
   const linkGroup = (g) => setLinking({ name: g.suggested.name, type: g.suggested.type, txId: g.firstTxId });
 
+  const openDetails = (g) => navigation.navigate('ReviewAccountDetail', { signature: g.signature });
   const renderGroup = ({ item: g }) => {
     const isCard = g.suggested.type === 'Credit Card';
+    const unknown = isUnknownBank(g);
+    const label = groupLabel(g);
     return (
       <Card testID={`group-${g.signature}`}>
         <View style={styles.groupHead}>
-          <View style={[styles.badge, { backgroundColor: isCard ? t.primarySoft : t.dangerBg }]}>
-            {isCard ? (
+          <View
+            style={[
+              styles.badge,
+              { backgroundColor: unknown ? t.divider : isCard ? t.primarySoft : t.dangerBg },
+            ]}
+          >
+            {unknown ? (
+              <Text style={{ color: t.text2, fontFamily: fonts.bold, fontSize: 16 }}>?</Text>
+            ) : isCard ? (
               <Ionicons name="card-outline" size={22} color={t.primary} />
             ) : (
               <Text style={{ color: t.dangerText, fontFamily: fonts.bold }}>
@@ -170,19 +184,39 @@ export default function ReviewAccountsScreen({ navigation, route }) {
             )}
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.groupName, { color: t.text }]}>{g.suggested.name}</Text>
+            <Text style={[styles.groupName, { color: t.text }]}>{label}</Text>
             <Text style={{ color: t.muted, fontFamily: fonts.body, fontSize: 14, marginTop: 2 }}>
               {groupSubtitle(g)}
             </Text>
           </View>
+          <Text
+            accessibilityRole="button"
+            accessibilityLabel={`View details of ${label}`}
+            onPress={() => openDetails(g)}
+            style={{
+              color: t.primary,
+              fontFamily: fonts.semibold,
+              fontSize: 15,
+              textDecorationLine: 'underline',
+              minHeight: 44,
+              textAlignVertical: 'center',
+              paddingVertical: space.md,
+              paddingLeft: space.sm,
+            }}
+          >
+            View details
+          </Text>
         </View>
         <View style={styles.buttons}>
           <AppButton
             title={isCard ? 'Add card' : 'Add account'}
-            accessibilityLabel={`Add ${g.suggested.name}`}
+            accessibilityLabel={`Add ${label}`}
             disabled={busy}
             style={{ flex: 1 }}
-            onPress={() => run(() => resolveCaptureAccount(g.firstTxId, { create: true }))}
+            // an unknown bank needs a name first: the details screen asks for it
+            onPress={() =>
+              unknown ? openDetails(g) : run(() => resolveCaptureAccount(g.firstTxId, { create: true }))
+            }
           />
           <AppButton
             title="Link to existing"
@@ -353,7 +387,7 @@ export default function ReviewAccountsScreen({ navigation, route }) {
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'new', label: `New accounts · ${groups.length}` },
+          { value: 'new', label: `Accounts · ${groups.length}` },
           {
             value: 'check',
             label: `Check · ${checks.length + loanHints.length + refundHints.length + (fromNotif.length ? 1 : 0)}`,

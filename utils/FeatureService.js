@@ -265,6 +265,16 @@ const rejectInDb = async (db, id) => {
   await removeInDb(db, id);
 };
 export const rejectCapture = (id) => atomic((db) => rejectInDb(db, id));
+/** C2 Undo of "Not a transaction" on an unresolved capture: the row comes back as it was. */
+export const restoreRejected = (tx) =>
+  atomic(async (db) => {
+    const sources = [sourceId(tx), ...(tx.pairedSmsIds || []).map((s) => `sms:${s}`)].filter(Boolean);
+    const rejected = JSON.parse((await readValue(db, 'rejected_sources')) || '[]');
+    await writeValue(db, 'rejected_sources', JSON.stringify(rejected.filter((s) => !sources.includes(s))));
+    await insertRow(db, tx);
+    if (!tx.accountUnresolved && tx.balanceMode !== 'none')
+      await moveBalances(db, (accounts) => applyToAccounts(accounts, tx));
+  });
 /** C4: "Not my account": reject many captures in one atomic call. */
 export const rejectCaptures = (ids) =>
   atomic(async (db) => {

@@ -39,6 +39,7 @@ import ImportScreen from './screens/ImportScreen';
 import SavingsScreen from './screens/SavingsScreen';
 import RecurringScreen from './screens/RecurringScreen';
 import ReviewAccountsScreen from './screens/ReviewAccountsScreen';
+import ReviewAccountDetailScreen from './screens/ReviewAccountDetailScreen';
 import ScanSmsScreen from './screens/ScanSmsScreen';
 import BackupScreen from './screens/BackupScreen';
 import CategoriesScreen from './screens/CategoriesScreen';
@@ -249,6 +250,11 @@ function AppContent() {
         <Stack.Screen
           name="ReviewAccounts"
           component={ReviewAccountsScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="ReviewAccountDetail"
+          component={ReviewAccountDetailScreen}
           options={{ headerShown: false }}
         />
       </Stack.Navigator>
