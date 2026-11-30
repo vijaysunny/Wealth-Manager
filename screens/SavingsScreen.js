@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'flex-end',
-    height: 110,
+    minHeight: 110,
     marginBottom: 10,
   },
   barGroup: {

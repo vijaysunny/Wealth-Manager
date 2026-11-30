@@ -870,7 +870,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 16,
     padding: 20,
-    width: 200,
+    minWidth: 200,
+    maxWidth: '90%',
   },
   modalTitle: {
     fontSize: 16,
