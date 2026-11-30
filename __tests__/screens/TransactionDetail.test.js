@@ -100,11 +100,12 @@ test('tag editor: Enter and comma add normalised tags, Used before suggests, sav
   const n = await open();
   fireEvent.press(screen.getByRole('button', { name: 'Tags' }));
   const input = screen.getByTestId('tag-input');
-  fireEvent.changeText(input, 'Work Trip,');
-  fireEvent.changeText(input, '#Google One');
+  // A4: space, comma and Enter commit (shared TagEditor)
+  fireEvent.changeText(input, 'Work-Trip,');
+  fireEvent.changeText(input, '#Google-One');
   fireEvent(input, 'submitEditing');
   fireEvent.press(screen.getByRole('button', { name: '#reimburse' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Remove #tax-2026' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Remove tag tax-2026' }));
   fireEvent.changeText(screen.getByTestId('payee-input'), 'Google One');
   fireEvent(screen.getByLabelText('Count in reports'), 'valueChange', false);
   fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));

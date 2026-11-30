@@ -5,7 +5,7 @@
  * Sticky Save changes. Transfers keep their amount, accounts and type (change them by
  * deleting and recreating the transfer); payee, tags, date and files can still be edited.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -43,6 +43,7 @@ import { payeeOf } from '../components/ui/TransactionRow';
 import { payeeName, payeeKey, findSimilar } from '../utils/PayeeMatch';
 import { showSnackbar } from '../utils/Snackbar';
 import UpdateSimilarSheet from '../components/UpdateSimilarSheet';
+import TagEditor, { withPendingTag } from '../components/TagEditor';
 import { trackAsEmiPrefill } from '../utils/LoanForm';
 import { canLink, resplitForAmount } from '../utils/LoanLink';
 import { unlinkPayment } from '../utils/LoanService';
@@ -54,7 +55,6 @@ import {
   AppSwitch,
   Banner,
   Card,
-  Chip,
   Collapsible,
   IconButton,
   ListRow,
@@ -145,25 +145,6 @@ export default function EditTransactionScreen({ route, navigation }) {
   const refundOfRow =
     transaction.refundOf != null ? allTxs.find((x) => String(x.id) === String(transaction.refundOf)) : null;
   const refunds = allTxs.filter((x) => x.refundOf != null && String(x.refundOf) === String(transaction.id));
-  const suggestions = useMemo(() => usedTags.filter((g) => !tags.includes(g)).slice(0, 8), [usedTags, tags]);
-
-  const addTagText = (text) => {
-    const parts = String(text).split(',');
-    const done = parts.slice(0, -1);
-    const rest = parts[parts.length - 1];
-    const next = [...tags];
-    done.forEach((p) => {
-      const g = normalizeTag(p);
-      if (g && !next.includes(g)) next.push(g);
-    });
-    setTags(next);
-    setTagInput(rest);
-  };
-  const commitTagInput = () => {
-    const g = normalizeTag(tagInput);
-    if (g && !tags.includes(g)) setTags([...tags, g]);
-    setTagInput('');
-  };
 
   const linkInvestment = async (inv) => {
     if (!inv) return;
@@ -243,8 +224,7 @@ export default function EditTransactionScreen({ route, navigation }) {
         // Resolve through the review path so similar pending captures move too
         await resolveCaptureAccount(transaction.id, { accountId: account.id });
       }
-      const pendingTag = normalizeTag(tagInput);
-      const finalTags = pendingTag && !tags.includes(pendingTag) ? [...tags, pendingTag] : tags;
+      const finalTags = withPendingTag(tags, tagInput);
       const name = payee.trim();
       // A linked loan payment: a new type unlinks it (the link was checked for the old type);
       // a new amount keeps the principal + interest split adding up.
@@ -637,68 +617,13 @@ export default function EditTransactionScreen({ route, navigation }) {
               </Text>
             }
           >
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-              {userTags.map((g) => (
-                <Chip
-                  key={g}
-                  tone="tag"
-                  label={`#${g}`}
-                  onRemove={() => setTags(tags.filter((x) => x !== g))}
-                />
-              ))}
-            </View>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                borderWidth: 1,
-                borderColor: t.inputBorder,
-                borderRadius: radius.md,
-                paddingHorizontal: space.md,
-                minHeight: 48,
-                marginTop: space.xs,
-              }}
-            >
-              <Text
-                style={{ color: t.muted, fontFamily: fonts.semibold, fontSize: 16, marginRight: space.xs }}
-              >
-                #
-              </Text>
-              <TextInput
-                testID="tag-input"
-                accessibilityLabel="Add a tag"
-                value={tagInput}
-                onChangeText={(v) => (v.includes(',') ? addTagText(v) : setTagInput(v))}
-                onSubmitEditing={commitTagInput}
-                blurOnSubmit={false}
-                returnKeyType="done"
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder="Add a tag"
-                placeholderTextColor={t.placeholder}
-                style={{ flex: 1, color: t.text, fontFamily: fonts.body, fontSize: 16 }}
-              />
-            </View>
-            {suggestions.length ? (
-              <>
-                <Text
-                  style={{
-                    color: t.muted,
-                    fontFamily: fonts.semibold,
-                    fontSize: 13,
-                    marginTop: space.md,
-                    marginBottom: space.sm,
-                  }}
-                >
-                  Used before
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                  {suggestions.map((g) => (
-                    <Chip key={g} label={`#${g}`} onPress={() => setTags([...tags, g])} />
-                  ))}
-                </View>
-              </>
-            ) : null}
+            <TagEditor
+              tags={tags}
+              onChange={setTags}
+              suggestions={usedTags}
+              input={tagInput}
+              onInputChange={setTagInput}
+            />
             {tags.some((g) => SYSTEM_TAGS.includes(g)) ? (
               <Text style={{ color: t.muted, fontFamily: fonts.body, fontSize: 13, marginTop: space.sm }}>
                 Saved automatically from {tags.includes('auto-sms') ? 'SMS' : 'a scan'}.
