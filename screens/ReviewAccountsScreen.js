@@ -1,6 +1,6 @@
 /**
  * Review accounts (Phase 12 A2, design C5.4 / docs/design/Review new accounts found.png).
- * "New accounts": one card per account found in SMS. Add creates it and moves every matching
+ * "Accounts": one card per account found in SMS (Phase 15: View details, unknown banks). Add creates it and moves every matching
  * capture to it; Link to existing assigns them to an account the owner already has.
  * "Check": the other review items (pick account, pick wallet, possible self-transfer …).
  */
@@ -39,6 +39,7 @@ import { loadDismissed } from '../utils/LoanService';
 import RefundMatchSheet from '../components/RefundMatchSheet';
 import MissedList from '../components/MissedList';
 import { loadMissed } from '../utils/MissedSms';
+import { formatDayTime } from '../utils/DateTime';
 import { payeeOf, payeeName, payeeKey, findSimilar } from '../utils/PayeeMatch';
 
 const SPENDABLE = ['Bank Account', 'Credit Card', 'Cash', 'Wallet'];
@@ -293,7 +294,7 @@ export default function ReviewAccountsScreen({ navigation, route }) {
     <Card>
       <Text style={{ color: t.text, fontFamily: fonts.semibold, fontSize: 15 }}>{describeCapture(tx)}</Text>
       <Text style={{ color: t.muted, marginTop: 2 }}>
-        {tx.category} · {tx.date || String(tx.fullDate || '').slice(0, 10)}
+        {tx.category} · {formatDayTime(tx.fullDate) || tx.date}
       </Text>
       {reviewHint(tx) ? <Text style={{ color: t.warnText, marginTop: 4 }}>{reviewHint(tx)}</Text> : null}
       {tx.reviewReason === 'link_debit_card' && tx.accountUnresolved && renderDebitCard(tx)}

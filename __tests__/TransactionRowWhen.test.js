@@ -1,7 +1,7 @@
+import { rowWhen } from '../components/ui/TransactionRow';
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
-import { rowWhen } from '../components/ui/TransactionRow';
 
 describe('rowWhen (Phase 15 A3)', () => {
   const at = (h, m) => ({ fullDate: new Date(new Date().getFullYear(), 10, 30, h, m).toISOString() });

@@ -157,3 +157,25 @@ Result values: `PENDING`, `PASS`, `FAIL`, `BLOCKED`.
 | E-4 | Split an order, part to Ravi; Ravi pays back by UPI | Budget counts only your part; Ravi's payment is suggested as a settlement and does not count as income | PENDING | |
 | E-5 | A real refund SMS arrives | Matched to its purchase from Review → Check; that month's spending goes down; income doesn't go up | PENDING | |
 | E-6 | On the 1st of the month | "Your <month> summary is ready" arrives at about 9:00 and opens Month in review; the numbers match Reports for that month; Share sends no payee names | PENDING | |
+
+---
+
+# Phase 15 device checks (plan E3, B4)
+
+**Status: not started.** Pending until the owner confirms on the phone. Scenarios are copied from `docs/PHASE15_PLAN.md` § E3 and § B4.
+
+| Field | Value |
+|---|---|
+| Date | |
+| Device / Android version | |
+| App build (commit / EAS build id) | |
+
+| # | Scenario | Expected | Result | Notes / evidence |
+|---|---|---|---|---|
+| P15-1 | Add an expense with a payee, time 9:30 am yesterday, tags #office and #team-lunch, a note and a bill photo | The list shows "9:30 am" under yesterday; searching `#office` finds it; the detail shows the note | PENDING | |
+| P15-2 | Add asset → Wallet on the OnePlus with the largest font size | Every chip label is complete | PENDING | |
+| P15-3 | Open AddGoal, Analytics, EditAsset, Import, Recurring, Savings, SearchAsset, Tools (and Add expense / Add asset) with the largest font size | No cut or overlapping text | PENDING | B4 was checked in code only (no emulator here): Savings chart row and Analytics year picker fixed |
+| P15-4 | Review → an account → View details | The SMS text shows; untick one, Add with the rest; the unticked one stays | PENDING | |
+| P15-5 | An unknown-bank account: name it, Add | The next SMS from that sender goes to it | PENDING | |
+| P15-6 | Turn SMS capture off for an hour (or force-stop the app), receive a bank SMS, open the app and tap Sync now | It's in Missed with its SMS; Add it; the account balance is right (not set back to the SMS's older balance) | PENDING | |
+| P15-7 | Sync now again | Nothing new; ignored items don't come back | PENDING | |
