@@ -9,7 +9,10 @@ import EditTransactionScreen from '../../screens/EditTransactionScreen';
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
-jest.mock('@react-native-community/datetimepicker', () => () => null);
+jest.mock('@react-native-community/datetimepicker', () => (props) => {
+  global.mockPicker = props;
+  return null;
+});
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),
   getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
@@ -297,4 +300,37 @@ test('C6: a bank debit offers "Link to loan" once a loan exists; a linked one sh
   screen.unmount();
   n = await open({ ...base, loanLink: { loanId: 'pl', kind: 'emi', principal: 1, interest: 1997.19 } });
   expect(screen.getByRole('button', { name: 'Linked to Personal loan, edit link' })).toBeTruthy();
+});
+
+test('A3: the time row changes only the time; the date row keeps the time', async () => {
+  const { act } = require('@testing-library/react-native');
+  const n = await open();
+  expect(screen.getByText('10:00 am')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: /^Time/ }));
+  expect(global.mockPicker.mode).toBe('time');
+  expect(global.mockPicker.is24Hour).toBe(false);
+  act(() => global.mockPicker.onChange({}, new Date(2020, 0, 1, 21, 15)));
+  expect(screen.getByText('9:15 pm')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: /^Date/ }));
+  expect(global.mockPicker.mode).toBe('date');
+  expect(global.mockPicker.maximumDate).toBeInstanceOf(Date);
+  act(() => global.mockPicker.onChange({}, new Date(2026, 10, 17, 3, 3)));
+  fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(n.goBack).toHaveBeenCalled());
+  const d = new Date((await getAll()).find((x) => x.id === 'g1').fullDate);
+  expect([d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()]).toEqual([10, 17, 21, 15]);
+});
+
+test('A3: a picked time later than now is clamped to now', async () => {
+  const { act } = require('@testing-library/react-native');
+  await open();
+  fireEvent.press(screen.getByRole('button', { name: /^Date/ }));
+  act(() => global.mockPicker.onChange({}, new Date()));
+  fireEvent.press(screen.getByRole('button', { name: /^Time/ }));
+  const later = new Date(Date.now() + 2 * 3600e3);
+  act(() => global.mockPicker.onChange({}, later));
+  fireEvent.press(screen.getByRole('button', { name: /^Time/ }));
+  expect(global.mockPicker.value.getTime()).toBeLessThanOrEqual(Date.now());
+  act(() => global.mockPicker.onChange({ type: 'dismissed' }, undefined));
+  expect(screen.queryByTestId('date-picker')).toBeNull();
 });

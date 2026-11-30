@@ -13,6 +13,7 @@ import { getCategoryIcon } from '../../utils/icons';
 import { visibleTags } from '../../utils/Tags';
 import { shortAccountName } from '../../utils/TransactionList';
 import { payeeOf } from '../../utils/PayeeMatch';
+import { formatDayTime, formatTime } from '../../utils/DateTime';
 
 // A5: the payee comes first (shared with PayeeMatch, which groups rows by it).
 export { payeeOf };
@@ -33,11 +34,15 @@ export const accountChip = (tx, accountsById = {}) => {
   return `${from} → ${shortAccountName(toAcc?.name || tx.toAccount, toAcc?.last4)}`;
 };
 
-const shortDate = (tx) => {
+// A3 (Phase 15): rows show the time. A row stored at exactly midnight was most likely saved with a
+// date only (statement imports), so it shows no time.
+const hasTime = (d) => d.getHours() || d.getMinutes() || d.getSeconds() || d.getMilliseconds();
+/** Flat lists: "30 Nov, 12:04 pm" (or "30 Nov"); grouped by day: "12:04 pm" (or nothing). */
+export const rowWhen = (tx, showDate) => {
   const d = new Date(tx.fullDate);
-  return Number.isNaN(d.getTime())
-    ? tx.date
-    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  if (Number.isNaN(d.getTime())) return showDate ? tx.date || null : null;
+  if (!showDate) return hasTime(d) ? formatTime(d) : null;
+  return hasTime(d) ? formatDayTime(d) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 };
 
 export default function TransactionRow({
@@ -57,8 +62,11 @@ export default function TransactionRow({
   const chip = accountChip(tx, accountsById);
   const payee = payeeOf(tx);
   const selecting = selected !== null;
-  // B2: a flat list (sorted by amount or payee) shows the date first: "9 Nov · Food"
-  const sub = [showDate ? shortDate(tx) : null, transfer ? null : tx.category].filter(Boolean).join(' · ');
+  // B2: a flat list (sorted by amount or payee) shows the date first: "9 Nov, 12:04 pm · Food";
+  // grouped by day, the time comes last: "Food · 12:04 pm" (A3).
+  const when = rowWhen(tx, showDate);
+  const cat = transfer ? null : tx.category;
+  const sub = (showDate ? [when, cat] : [cat, when]).filter(Boolean).join(' · ');
   return (
     <Pressable
       accessibilityRole={selecting ? 'checkbox' : 'button'}

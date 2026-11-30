@@ -115,7 +115,7 @@ test('amount sort shows a flat list with dates; Newest shows day headers; the so
   expect(screen.getByLabelText('Sort: Amount: high to low')).toBeTruthy();
   expect(screen.getAllByRole('header')).toHaveLength(1); // only the screen title
   const day = new Date(thisMonth(2)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  expect(screen.getByText(`${day} · Food`)).toBeTruthy();
+  expect(screen.getByText(`${day}, 10:00 am · Food`)).toBeTruthy(); // A3: flat sorts add the time
   await waitFor(async () => expect(await Storage.getItem(SORT_KEY)).toBe('amountDesc'));
   unmount();
   await open();

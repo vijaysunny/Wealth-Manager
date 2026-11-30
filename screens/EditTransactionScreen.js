@@ -35,6 +35,7 @@ import {
 } from '../utils/FeatureService';
 import RefundMatchSheet from '../components/RefundMatchSheet';
 import { normalizeTag, recentTags, visibleTags, SYSTEM_TAGS } from '../utils/Tags';
+import { combineDateTime, formatTime } from '../utils/DateTime';
 import { shortAccountName } from '../utils/TransactionList';
 import { isSipDebit, linkToInvestment } from '../utils/InvestmentLink';
 import { isInvestment } from '../utils/AccountsOverview';
@@ -89,7 +90,7 @@ export default function EditTransactionScreen({ route, navigation }) {
   const [categories, setCategories] = useState([]);
   const [usedTags, setUsedTags] = useState([]);
   const [sheet, setSheet] = useState(null); // 'account' | 'category'
-  const [showDate, setShowDate] = useState(false);
+  const [showDate, setShowDate] = useState(null); // A3: 'date' | 'time' while the picker is open
   const [resolvedHere, setResolvedHere] = useState(false);
   const [saving, setSaving] = useState(false);
   const [allTxs, setAllTxs] = useState([]); // E4/E5: links between rows (refunds, splits)
@@ -495,7 +496,14 @@ export default function EditTransactionScreen({ route, navigation }) {
               labelWidth={108}
               label="Date"
               value={fmtDate(date)}
-              onPress={() => setShowDate(true)}
+              onPress={() => setShowDate('date')}
+            />
+            <ListRow
+              divider
+              labelWidth={108}
+              label="Time"
+              value={formatTime(date)}
+              onPress={() => setShowDate('time')}
             />
             <AppSwitch
               label="Count in reports"
@@ -846,17 +854,24 @@ export default function EditTransactionScreen({ route, navigation }) {
         onOnlyThis={onlyThis}
         onUpdate={applySimilar}
       />
-      {showDate && (
+      {showDate ? (
         <DateTimePicker
+          testID="date-picker"
           value={date}
-          mode="date"
-          maximumDate={new Date()}
+          mode={showDate}
+          is24Hour={false}
+          maximumDate={showDate === 'date' ? new Date() : undefined}
           onChange={(_, picked) => {
-            setShowDate(false);
-            if (picked) setDate(picked);
+            const mode = showDate;
+            setShowDate(null);
+            if (!picked) return;
+            // A3: the date keeps the time, the time keeps the date; never later than now
+            const next = mode === 'date' ? combineDateTime(picked, date) : combineDateTime(date, picked);
+            const now = new Date();
+            setDate(next > now ? now : next);
           }}
         />
-      )}
+      ) : null}
       <OptionSheet
         visible={sheet === 'account'}
         title={type === 'income' ? 'Paid into' : 'Paid from'}
