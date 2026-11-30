@@ -248,10 +248,13 @@ export const assignCapture = (accounts, tx, account, { newId }) => {
  * Resolve one captured transaction against the accounts. Pure.
  * Returns { accounts, tx } - accounts may gain a wallet or learn last-4 digits.
  */
-export const resolveCapture = (accounts, tx, { newId }) => {
+export const resolveCapture = (accounts, tx, { newId, senderAccounts = [] }) => {
   const isCapture = !!(tx.smsId || tx.gmailMsgId);
   if (!isCapture || (tx.accountId !== undefined && tx.accountId !== null)) return { accounts, tx };
   let next = accounts;
+  // C4: the owner named this sender's account once (an unknown bank): use it again
+  const named = senderAccountFor(senderAccounts, accounts, tx);
+  if (named) return assignCapture(next, tx, named, { newId });
   const r = resolveAccount(next, tx);
   let account;
   if (r.status === 'matched') account = r.account;
@@ -295,16 +298,48 @@ export const resolveCapture = (accounts, tx, { newId }) => {
   return out;
 };
 
+/**
+ * C4: SMS sender IDs carry an operator prefix and a suffix that change ("AX-AXISBK", "VM-AXISBK-S"):
+ * the bank's header in the middle is what stays. "" when there is none.
+ */
+export const senderKey = (sender) => {
+  const parts = String(sender || '')
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean);
+  if (parts.length > 1 && parts[0].length === 2) parts.shift();
+  if (parts.length > 1 && parts[parts.length - 1].length === 1) parts.pop();
+  return parts.join('-');
+};
+/** { sender, last4, accountId } saved when the owner named an unknown bank's account (C4). */
+export const senderAccountFor = (senderAccounts, accounts, tx) => {
+  const key = senderKey(tx?.sms?.sender);
+  if (!key || !tx.last4 || !Array.isArray(senderAccounts)) return null;
+  const hit = senderAccounts.find(
+    (m) => m && senderKey(m.sender) === key && sameDigits(String(m.last4), String(tx.last4))
+  );
+  return hit ? accounts.find((a) => String(a.id) === String(hit.accountId)) || null : null;
+};
+/** The list with { sender, last4 } → accountId saved once (replacing an older one). */
+export const rememberSender = (list, { sender, last4, accountId }) => {
+  const key = senderKey(sender);
+  if (!key || !last4) return Array.isArray(list) ? list : [];
+  const rest = (Array.isArray(list) ? list : []).filter(
+    (m) => !(senderKey(m.sender) === key && sameDigits(String(m.last4), String(last4)))
+  );
+  return [...rest, { sender: key, last4: String(last4), accountId }];
+};
+
 /** Resolve a batch (oldest first so wallets created early are reused). */
 export const newAccountId = () => `acc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-export const resolveCaptures = (accounts, txs, { newId } = {}) => {
+export const resolveCaptures = (accounts, txs, { newId, senderAccounts = [] } = {}) => {
   const gen = newId || newAccountId;
   let next = accounts;
   const order = txs.map((tx, i) => [tx, i]).sort((a, b) => new Date(a[0].fullDate) - new Date(b[0].fullDate));
   const out = new Array(txs.length);
   for (const [tx, i] of order) {
-    const r = resolveCapture(next, tx, { newId: gen });
+    const r = resolveCapture(next, tx, { newId: gen, senderAccounts });
     next = r.accounts;
     out[i] = r.tx;
   }

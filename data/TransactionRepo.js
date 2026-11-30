@@ -71,7 +71,8 @@ const persistMany = (transactions, { balanceMode = 'none', dedup = true } = {}) 
     let accounts = null;
     if (balanceMode === 'captured') {
       accounts = (await db.getAllAsync('SELECT data FROM accounts')).map((r) => JSON.parse(r.data));
-      ({ accounts, txs: candidates } = resolveCaptures(accounts, candidates));
+      const senderAccounts = JSON.parse((await readValue(db, 'sender_accounts')) || '[]'); // C4
+      ({ accounts, txs: candidates } = resolveCaptures(accounts, candidates, { senderAccounts }));
       candidates = linkSipDebits(accounts, candidates); // B3: SIP debit → transfer to the investment
     }
     candidates = markRefundCandidates(candidates, current); // E5: Review → Check offers a match

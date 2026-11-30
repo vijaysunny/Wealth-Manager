@@ -52,6 +52,7 @@ const full = () => ({
   recurring_bills: JSON.stringify([{ id: 'b1', name: 'Gym', amount: 1500, cadence: 'monthly' }]),
   bill_dismissed: JSON.stringify(['swiggy']),
   mandates: JSON.stringify([{ key: 'openai', payee: 'OpenAI LLC', status: 'paused' }]),
+  sender_accounts: JSON.stringify([{ sender: 'XYZBNK', last4: '4417', accountId: 'a1' }]),
 });
 
 describe('backup round trip', () => {

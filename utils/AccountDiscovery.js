@@ -106,3 +106,21 @@ export const checkItems = (txs = []) => {
 
 /** Total captures waiting in discovered groups. */
 export const waitingCount = (groups = []) => groups.reduce((n, g) => n + g.count, 0);
+
+/** C1: the bank couldn't be told from the SMS ('Unknown Bank' or nothing). */
+export const isUnknownBank = (group) => {
+  const bank = String(group?.suggested?.bankName || '').trim();
+  return !bank || /^unknown\b/i.test(bank);
+};
+
+/** Card title: the suggested name, or "Unknown bank ••4417". */
+export const groupLabel = (group) => {
+  if (!group) return '';
+  if (!isUnknownBank(group)) return group.suggested?.name || '';
+  const digits = group.suggested?.last4 || group.cardLast4;
+  return digits ? `Unknown bank ••${digits}` : 'Unknown bank';
+};
+
+/** The discovered group with this signature (null when it was resolved elsewhere). */
+export const findGroup = (txs, signature) =>
+  discoverAccounts(txs).find((g) => g.signature === signature) || null;

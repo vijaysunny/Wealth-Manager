@@ -129,3 +129,26 @@ describe('A11 debit cards in discovery', () => {
     ]);
   });
 });
+
+describe('Phase 15 C1: unknown banks and lookup by signature', () => {
+  const { isUnknownBank, groupLabel, findGroup } = require('../utils/AccountDiscovery');
+  test('unknown bank group label "Unknown bank ••4417"', () => {
+    const [g] = discoverAccounts([cap({ bankName: 'Unknown Bank', last4: '4417' })]);
+    expect(isUnknownBank(g)).toBe(true);
+    expect(groupLabel(g)).toBe('Unknown bank ••4417');
+    const [known] = discoverAccounts([cap()]);
+    expect(isUnknownBank(known)).toBe(false);
+    expect(groupLabel(known)).toBe('Axis Bank ••0973');
+    expect(groupLabel({ suggested: { bankName: '' } })).toBe('Unknown bank');
+    expect(groupLabel({ suggested: { bankName: null }, cardLast4: '11' })).toBe('Unknown bank ••11');
+    expect(groupLabel(null)).toBe('');
+    expect(groupLabel({ suggested: { bankName: 'HDFC' } })).toBe('');
+    expect(isUnknownBank(undefined)).toBe(true);
+  });
+  test('findGroup by signature', () => {
+    const txs = [cap(), axisCard()];
+    const groups = discoverAccounts(txs);
+    expect(findGroup(txs, groups[1].signature).txIds).toEqual(groups[1].txIds);
+    expect(findGroup(txs, 'nope')).toBeNull();
+  });
+});

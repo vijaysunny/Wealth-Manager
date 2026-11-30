@@ -34,6 +34,7 @@ export const BACKUP_FIELDS = {
   bills: { key: 'recurring_bills', kind: 'array' },
   billDismissed: { key: 'bill_dismissed', kind: 'array' },
   mandates: { key: 'mandates', kind: 'array' },
+  senderAccounts: { key: 'sender_accounts', kind: 'array' }, // Phase 15 C4
   userName: { key: 'user_name', kind: 'scalar' },
 };
 

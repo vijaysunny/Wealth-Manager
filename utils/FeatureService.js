@@ -7,6 +7,7 @@ import {
   captureSignature,
   linkToCounter,
   newAccountId,
+  rememberSender,
   resolveAccount,
 } from './AccountResolver';
 import { findTransferPair, isOpenCardPayment, isBankSideOfCardBill, pairedSmsIdsOf } from './TransferPairing';
@@ -251,18 +252,23 @@ export const bulkDelete = async (ids) => {
   });
   for (const id of ids) await deleteAllFor(id).catch(() => {}); // B1: files go too
 };
-export const rejectCapture = (id) =>
+const rejectInDb = async (db, id) => {
+  const row = await db.getFirstAsync('SELECT data FROM transactions WHERE id=?', String(id));
+  if (!row) return;
+  const tx = decodeRow(row);
+  // a merged transfer stands for every SMS paired into it: reject them all
+  const sources = [sourceId(tx), ...(tx.pairedSmsIds || []).map((s) => `sms:${s}`)].filter(Boolean);
+  if (sources.length) {
+    const rejected = JSON.parse((await readValue(db, 'rejected_sources')) || '[]');
+    await writeValue(db, 'rejected_sources', JSON.stringify([...new Set([...rejected, ...sources])]));
+  }
+  await removeInDb(db, id);
+};
+export const rejectCapture = (id) => atomic((db) => rejectInDb(db, id));
+/** C4: "Not my account": reject many captures in one atomic call. */
+export const rejectCaptures = (ids) =>
   atomic(async (db) => {
-    const row = await db.getFirstAsync('SELECT data FROM transactions WHERE id=?', String(id));
-    if (!row) return;
-    const tx = decodeRow(row);
-    // a merged transfer stands for every SMS paired into it: reject them all
-    const sources = [sourceId(tx), ...(tx.pairedSmsIds || []).map((s) => `sms:${s}`)].filter(Boolean);
-    if (sources.length) {
-      const rejected = JSON.parse((await readValue(db, 'rejected_sources')) || '[]');
-      await writeValue(db, 'rejected_sources', JSON.stringify([...new Set([...rejected, ...sources])]));
-    }
-    await removeInDb(db, id);
+    for (const id of ids || []) await rejectInDb(db, id);
   });
 export const reviewQueue = async () => (await getAll()).filter((tx) => tx.reviewStatus === 'pending');
 
@@ -345,6 +351,87 @@ export const resolveCaptureAccount = (id, choice = {}) =>
           accountCandidates: r.candidates.map((a) => a.id),
         });
       }
+    }
+    const plan = planCaptured(accounts, resolved);
+    accounts = plan.accounts;
+    await markStale(db, plan.stale, resolved); // D5
+    accounts = await pairResolvedCardBills(db, accounts, resolved);
+    await moveBalances(db, () => accounts);
+    return { resolved: resolved.length, accountId: account.id };
+  });
+
+/**
+ * C4 Review → View details: create the account the owner named (name / type / last digits) for a
+ * discovered group and move ONLY the ticked captures (txIds) to it. Unticked ones stay pending in
+ * the group. Other new-account captures that now match the account still follow (A2), except this
+ * group's unticked rows. The SMS sender of the group is remembered (sender_accounts), so the next
+ * SMS from that sender with these digits goes to this account even when the bank is unknown.
+ */
+export const resolveCaptureGroup = (signature, { name, type, last4, txIds } = {}) =>
+  atomic(async (db) => {
+    const all = (await db.getAllAsync('SELECT data FROM transactions')).map(decodeRow);
+    const group = discoverAccounts(all).find((g) => g.signature === signature);
+    const ids = (txIds || []).map(String);
+    if (!group || !ids.length || ids.some((id) => !group.txIds.map(String).includes(id)))
+      throw new Error('These transactions changed, reopen the list');
+    const accountName = String(name || '').trim();
+    if (!accountName) throw new Error('Give the account a name');
+    const kind = ['Bank Account', 'Credit Card', 'Wallet'].includes(type) ? type : group.suggested.type;
+    const ticked = all
+      .filter((t) => ids.includes(String(t.id)))
+      .sort((a, b) => new Date(a.fullDate) - new Date(b.fullDate));
+    const digits =
+      String(last4 || '').replace(/\D/g, '') ||
+      ticked.find((t) => t.last4)?.last4 ||
+      group.suggested?.last4 ||
+      null;
+    const s = group.suggested || {};
+    const bankKnown = s.bankName && !/^unknown/i.test(s.bankName);
+    let accounts = await loadAccounts(db);
+    const account = {
+      id: newAccountId(),
+      name: accountName,
+      type: kind,
+      subType: kind,
+      ...(bankKnown ? { bankName: s.bankName } : {}),
+      ...(digits ? { last4: digits } : {}),
+      ...(kind === 'Bank Account' && Array.isArray(s.debitCards) && s.debitCards.length
+        ? { debitCards: s.debitCards }
+        : {}),
+      balance: 0,
+      createdFrom: 'review',
+    };
+    accounts = [...accounts, account];
+    const resolved = [];
+    const assign = async (tx) => {
+      const current = accounts.find((a) => String(a.id) === String(account.id)) || account;
+      const r = assignCapture(accounts, tx, current, { newId: newAccountId });
+      accounts = r.accounts;
+      const done = r.tx.transferCandidate ? r.tx : { ...r.tx, reviewStatus: 'confirmed' };
+      resolved.push(done);
+      await writeRow(db, done);
+    };
+    for (const tx of ticked) await assign(tx);
+    const keep = new Set(group.txIds.map(String));
+    const others = all
+      .filter(
+        (t) =>
+          !keep.has(String(t.id)) &&
+          t.accountUnresolved &&
+          t.reviewStatus === 'pending' &&
+          t.reviewReason === 'new_account'
+      )
+      .sort((a, b) => new Date(a.fullDate) - new Date(b.fullDate));
+    for (const tx of others) {
+      const r = resolveAccount(accounts, tx);
+      if (r.status === 'matched' && String(r.account.id) === String(account.id)) await assign(tx);
+    }
+    const sender = ticked.find((t) => t.sms?.sender)?.sms.sender;
+    const digitsSeen = digits;
+    if (sender && digitsSeen) {
+      const list = JSON.parse((await readValue(db, 'sender_accounts')) || '[]');
+      const next = rememberSender(list, { sender, last4: digitsSeen, accountId: account.id });
+      await writeValue(db, 'sender_accounts', JSON.stringify(next));
     }
     const plan = planCaptured(accounts, resolved);
     accounts = plan.accounts;
