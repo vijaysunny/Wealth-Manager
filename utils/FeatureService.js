@@ -1,7 +1,7 @@
 import { deleteAllFor } from './Attachments';
 import { atomic, insertRow, decodeRow, sourceId } from '../data/Database';
 import { readValue, writeValue } from '../data/Storage';
-import { getAll, updateInDb, removeInDb, writeRow, moveBalances } from '../data/TransactionRepo';
+import { getAll, updateInDb, removeInDb, writeRow, moveBalances, markStale } from '../data/TransactionRepo';
 import {
   assignCapture,
   captureSignature,
@@ -13,12 +13,7 @@ import { findTransferPair, isOpenCardPayment, isBankSideOfCardBill, pairedSmsIds
 import { discoverAccounts } from './AccountDiscovery';
 import { filterNew } from './DeduplicationEngine';
 import { validateBackup, BACKUP_FIELDS } from './BackupService';
-import {
-  computeNetWorth,
-  applyCapturedToAccounts,
-  applyToAccounts,
-  reverseOnAccounts,
-} from './BalanceService';
+import { computeNetWorth, planCaptured, applyToAccounts, reverseOnAccounts } from './BalanceService';
 import { reconcileTransaction } from './WalletReconcile';
 import { bulkPatch } from './PayeeMatch';
 import { ruleFromChanges, mergeRule, restoreRule } from './PayeeRules';
@@ -351,7 +346,9 @@ export const resolveCaptureAccount = (id, choice = {}) =>
         });
       }
     }
-    accounts = applyCapturedToAccounts(accounts, resolved);
+    const plan = planCaptured(accounts, resolved);
+    accounts = plan.accounts;
+    await markStale(db, plan.stale, resolved); // D5
     accounts = await pairResolvedCardBills(db, accounts, resolved);
     await moveBalances(db, () => accounts);
     return { resolved: resolved.length, accountId: account.id };

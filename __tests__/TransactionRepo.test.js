@@ -68,3 +68,34 @@ test('restore writes roll back as one database transaction', async () => {
   expect(await getAll()).toEqual(before);
   expect(await Storage.getItem('user_name')).toBeNull();
 });
+test('D5: a late SMS older than the account SMS balance is stored with balanceApplied false; deleting it moves nothing', async () => {
+  await Storage.clear();
+  await Storage.setItem(
+    'user_wealth_accounts',
+    JSON.stringify([{ id: 'axis', name: 'Axis Bank', type: 'Bank Account', balance: 10000 }])
+  );
+  const capture = (id, fullDate, bal, extra = {}) =>
+    tx(id, {
+      account: 'Axis Bank',
+      accountId: 'axis',
+      smsId: `sms:${id}`,
+      fullDate,
+      amount: 349,
+      extractedBalance: bal,
+      balanceAccountId: 'axis',
+      ...extra,
+    });
+  const bal = async () => JSON.parse(await Storage.getItem('user_wealth_accounts'))[0];
+  await addMany([capture('newer', '2026-11-29T09:00:00.000Z', 6900)], { balanceMode: 'captured' });
+  expect(await bal()).toMatchObject({ balance: 6900, balanceSource: 'sms' });
+  const res = await addMany([capture('older', '2026-11-27T10:00:00.000Z', 8410)], {
+    balanceMode: 'captured',
+  });
+  expect(res.addedTxs[0].balanceApplied).toBe(false);
+  expect((await bal()).balance).toBe(6900);
+  expect((await getAll()).find((r) => r.id === 'older').balanceApplied).toBe(false);
+  await remove('older');
+  expect((await bal()).balance).toBe(6900);
+  await remove('newer');
+  expect((await bal()).balance).toBe(7249);
+});

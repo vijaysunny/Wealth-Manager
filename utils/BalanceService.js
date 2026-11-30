@@ -137,6 +137,8 @@ const isOneSidedCapture = (tx) =>
   (tx.flow === 'in' || tx.flow === 'out');
 
 const move = (accounts, tx, direction) => {
+  // D5: an older SMS the later balance already included never moved anything, so never undo it
+  if (tx?.balanceApplied === false) return accounts;
   if (tx?.type === 'transfer' && isOneSidedCapture(tx)) {
     return move(accounts, { ...tx, type: tx.flow === 'in' ? 'income' : 'expense' }, direction);
   }
@@ -191,11 +193,43 @@ export const updateOnAccounts = (accounts, oldTx, newTx) =>
  *  - Accounts are never created here (B7): AccountResolver / the review queue decide.
  * Legacy captures without `balanceAccountId` set the balance of their own account.
  */
-export const applyCapturedToAccounts = (accounts, txs) => {
+const after = (a, b) => {
+  const x = new Date(a).getTime();
+  const y = new Date(b).getTime();
+  return Number.isFinite(x) && Number.isFinite(y) && x > y;
+};
+/**
+ * Phase 15 D5: is this capture older than the balance its account already shows? True when the
+ * account's balance was last set from an SMS (balanceSource 'sms') after the capture, or (cards)
+ * the latest available-limit SMS is after it. That balance already includes the capture.
+ * Linked two-account transfers are never stale (one leg may be older, the other not).
+ */
+export const isStaleCapture = (accounts, tx) => {
+  if (!tx || tx.accountUnresolved) return false;
+  if (tx.type === 'transfer' && !isOneSidedCapture(tx)) return false;
+  const idx = findAccountIndex(accounts, tx);
+  if (idx < 0) return false;
+  const acc = accounts[idx];
+  if (acc.balanceSource === 'sms' && acc.lastUpdated && after(acc.lastUpdated, tx.fullDate)) return true;
+  return (
+    acc.type === 'Credit Card' && !!acc.latestAvailable?.at && after(acc.latestAvailable.at, tx.fullDate)
+  );
+};
+
+/**
+ * applyCapturedToAccounts plus the ids of the stale captures (D5) it skipped. Callers store those
+ * rows with balanceApplied: false so deleting or editing them never moves the balance.
+ */
+export const planCaptured = (accounts, txs) => {
   let next = accounts.slice();
+  const stale = [];
   const ordered = [...txs].sort((a, b) => new Date(a.fullDate) - new Date(b.fullDate));
   ordered.forEach((tx) => {
-    if (!tx || tx.accountUnresolved) return;
+    if (!tx || tx.accountUnresolved || tx.balanceApplied === false) return;
+    if (isStaleCapture(next, tx)) {
+      stale.push(tx.id);
+      return;
+    }
     const balIdx =
       tx.balanceAccountId !== undefined && tx.balanceAccountId !== null
         ? next.findIndex((a) => String(a.id) === String(tx.balanceAccountId))
@@ -213,11 +247,13 @@ export const applyCapturedToAccounts = (accounts, txs) => {
         ...next[balIdx],
         balance: round2(tx.extractedBalance),
         lastUpdated: new Date(tx.fullDate).toISOString(),
+        balanceSource: 'sms', // D5
       };
     }
   });
-  return next;
+  return { accounts: next, stale };
 };
+export const applyCapturedToAccounts = (accounts, txs) => planCaptured(accounts, txs).accounts;
 
 // ── Storage-backed wrappers ───────────────────────────────────────────────
 

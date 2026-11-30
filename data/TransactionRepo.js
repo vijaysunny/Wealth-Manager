@@ -8,7 +8,7 @@ import { markRefundCandidates, UNLINK_CHANGES } from '../utils/RefundMatch';
 import { reopenSettledBy } from '../utils/People';
 import { checkBudgetAlerts } from '../utils/MonthlyBudgets';
 import { filterNew } from '../utils/DeduplicationEngine';
-import { applyToAccounts, reverseOnAccounts, applyCapturedToAccounts } from '../utils/BalanceService';
+import { applyToAccounts, reverseOnAccounts, planCaptured } from '../utils/BalanceService';
 import { resolveCaptures, linkToCounter } from '../utils/AccountResolver';
 import { findTransferPair, isOpenCardPayment, pairedSmsIdsOf } from '../utils/TransferPairing';
 export const getAll = async () =>
@@ -36,6 +36,20 @@ export const moveBalances = async (db, task) => {
       String(account.id),
       JSON.stringify(account)
     );
+};
+/**
+ * D5: captures older than their account's latest SMS balance moved nothing; store them with
+ * balanceApplied: false so a delete or edit never moves the balance back. Updates the in-memory
+ * copies too (callers return addedTxs).
+ */
+export const markStale = async (db, ids, ...lists) => {
+  for (const id of ids || []) {
+    for (const list of lists)
+      for (let i = 0; i < list.length; i++)
+        if (String(list[i].id) === String(id)) list[i] = { ...list[i], balanceApplied: false };
+    const row = await db.getFirstAsync('SELECT data FROM transactions WHERE id = ?', String(id));
+    if (row) await writeRow(db, { ...decodeRow(row), balanceApplied: false });
+  }
 };
 const persistMany = (transactions, { balanceMode = 'none', dedup = true } = {}) =>
   atomic(async (db) => {
@@ -108,7 +122,15 @@ const persistMany = (transactions, { balanceMode = 'none', dedup = true } = {}) 
         live.push(record);
       }
     }
-    if (balanceMode === 'captured') await moveBalances(db, () => applyCapturedToAccounts(accounts, applyTxs));
+    if (balanceMode === 'captured') {
+      let stale = [];
+      await moveBalances(db, () => {
+        const plan = planCaptured(accounts, applyTxs);
+        stale = plan.stale;
+        return plan.accounts;
+      });
+      await markStale(db, stale, applyTxs, addedTxs);
+    }
     if (balanceMode === 'delta')
       await moveBalances(db, (accounts) => addedTxs.reduce(applyToAccounts, accounts));
     const counted = countHits(rules, addedTxs);
