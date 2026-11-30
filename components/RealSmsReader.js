@@ -83,7 +83,7 @@ export const scanBankSms = async (minDate = 0) => {
     const statements = relevant
       .map((m) => ({ statement: parseCardStatement(m.body), date: new Date(Number(m.date) || Date.now()) }))
       .filter((x) => x.statement);
-    return { ok: true, reason: null, items, unparsed, statements, mandates };
+    return { ok: true, reason: null, items, unparsed, statements, mandates, read: relevant.length };
   } catch (err) {
     console.log('❌ Error reading SMS:', err);
     return { ok: false, reason: 'read_failed', items: [] };
