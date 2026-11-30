@@ -13,6 +13,7 @@
  *  - Runs are serialised: overlapping calls share one in-flight run.
  */
 import AsyncStorage from '../data/Storage';
+import { smsOf } from './SmsText';
 import { scanBankSms } from '../components/RealSmsReader';
 import { sendTransactionNotification } from './NotificationService';
 import { saveWithDedup, createDedupIndex } from './DeduplicationEngine';
@@ -60,6 +61,7 @@ export const smsToTransaction = (sms) => {
     nameSource: 'parser',
     extractedBalance: sms.currentBalance,
     ...(sms.captured || {}),
+    ...(smsOf(sms.sender, sms.body) ? { sms: smsOf(sms.sender, sms.body) } : {}), // C3
   };
 };
 

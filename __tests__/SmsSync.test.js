@@ -216,3 +216,31 @@ test('B7: a scanned card statement goes to the card, not into transactions; a fa
   expect(r.added).toBe(0);
   expect(d.save).not.toHaveBeenCalled();
 });
+
+describe('C3: SMS text kept with the capture', () => {
+  test('sms { sender, body } stored, body trimmed to 600; never logged', async () => {
+    const spies = ['log', 'warn', 'error', 'info', 'debug'].map((k) =>
+      jest.spyOn(console, k).mockImplementation(() => {})
+    );
+    const st = mem();
+    const body = `  Rs 500 debited from A/c XX0973 SECRETBODY ${'x'.repeat(700)}`;
+    const d = deps(st, { ok: true, items: [sms({ sender: 'AX-AXISBK', body })] });
+    await syncSms(d);
+    const [tx] = JSON.parse(st.m.user_transactions);
+    expect(tx.sms.sender).toBe('AX-AXISBK');
+    expect(tx.sms.body).toHaveLength(600);
+    expect(tx.sms.body.startsWith('Rs 500')).toBe(true);
+    for (const spy of spies) {
+      for (const call of spy.mock.calls) expect(JSON.stringify(call)).not.toMatch(/SECRETBODY/);
+      spy.mockRestore();
+    }
+    // notifications never carry it
+    for (const call of d.notify.mock.calls)
+      expect(JSON.stringify(call.slice(0, 2))).not.toMatch(/SECRETBODY/);
+  });
+  test('no body → no sms field', async () => {
+    const st = mem();
+    await syncSms(deps(st, { ok: true, items: [sms({ body: '   ' })] }));
+    expect(JSON.parse(st.m.user_transactions)[0].sms).toBeUndefined();
+  });
+});

@@ -7,6 +7,7 @@ import { isAiSmsCandidate } from '../utils/ai/AiTasks';
 import { buildSmsId, hashText } from '../utils/DeduplicationEngine';
 import { collectPages } from '../utils/SmsScan';
 import { capturedFields } from '../utils/CaptureMapper';
+import { smsOf } from '../utils/SmsText';
 import Storage from '../data/Storage';
 import { smsPermissionState, SMS_PERMISSION_STATE_KEY } from '../utils/PermissionHealth';
 
@@ -86,6 +87,29 @@ export const scanBankSms = async (minDate = 0) => {
   } catch (err) {
     console.log('❌ Error reading SMS:', err);
     return { ok: false, reason: 'read_failed', items: [] };
+  }
+};
+
+/**
+ * Phase 15 C3 "Find SMS": the bank SMS for an older capture that has no text saved. Reads the inbox
+ * from 2 minutes before `at` to 2 minutes after and returns the first message whose parsed amount
+ * matches, as { sender, body } (body trimmed), or null. Never throws.
+ */
+export const findSms = async ({ at, amount } = {}, list = listPage) => {
+  const when = new Date(at).getTime();
+  if (!Number.isFinite(when) || !(Number(amount) > 0)) return null;
+  if (list === listPage && !(await hasSmsPermission())) return null;
+  try {
+    const page = await list(when - 2 * 60000, 0, 200);
+    for (const m of page || []) {
+      const t = Number(m.date);
+      if (!(t >= when - 2 * 60000 && t <= when + 2 * 60000)) continue;
+      const parsed = parseTransactionText(m.body, { sender: m.address, bankFallback: 'Unknown Bank' });
+      if (parsed && Math.abs(Number(parsed.amount) - Number(amount)) < 0.005) return smsOf(m.address, m.body);
+    }
+    return null;
+  } catch {
+    return null;
   }
 };
 

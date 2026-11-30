@@ -5,6 +5,7 @@
  */
 
 import { parseCardStatement } from './CardStatementSms';
+import { smsOf } from './SmsText';
 import { applyStatementSms } from './CardService';
 import SmsListener from 'react-native-android-sms-listener';
 import AsyncStorage from '../data/Storage';
@@ -67,6 +68,7 @@ export const startSmsListener = () => {
       ...(parsed.type === 'income' && refundWords(body) ? { refundWords: true } : {}), // E5
       extractedBalance: parsed.balance,
       ...capturedFields(parsed),
+      ...(smsOf(sender, body) ? { sms: smsOf(sender, body) } : {}), // C3: kept on the phone
     };
 
     // ── Load existing & deduplicate ────────────────────────────────────────
