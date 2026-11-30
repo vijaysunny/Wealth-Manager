@@ -23,8 +23,7 @@ import { AppState, InteractionManager, View } from 'react-native';
 
 // --- SCREENS ---
 import HomeScreen from './screens/HomeScreen';
-import IncomeScreen from './screens/IncomeScreen';
-import ExpenseScreen from './screens/ExpenseScreen';
+import AddTransactionScreen, { ExpenseRoute, IncomeRoute } from './screens/AddTransactionScreen';
 import WealthScreen from './screens/WealthScreen';
 import AddAssetScreen from './screens/AddAssetScreen';
 import SearchAssetScreen from './screens/SearchAssetScreen';
@@ -208,8 +207,13 @@ function AppContent() {
         <Stack.Screen name="MoneyTool" component={ToolsScreen} options={{ headerShown: false }} />
         <Stack.Screen name="AiAssistant" component={AiAssistantScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Analytics" component={AnalyticsScreen} options={{ headerShown: false }} />
-        <Stack.Screen name="Income" component={IncomeScreen} options={{ headerShown: false }} />
-        <Stack.Screen name="Expense" component={ExpenseScreen} options={{ headerShown: false }} />
+        <Stack.Screen
+          name="AddTransaction"
+          component={AddTransactionScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen name="Income" component={IncomeRoute} options={{ headerShown: false }} />
+        <Stack.Screen name="Expense" component={ExpenseRoute} options={{ headerShown: false }} />
         <Stack.Screen name="AddInvestment" component={AddAssetScreen} options={{ headerShown: false }} />
         <Stack.Screen name="EditAsset" component={EditAssetScreen} options={{ headerShown: false }} />
         <Stack.Screen name="SearchAsset" component={SearchAssetScreen} options={{ headerShown: false }} />

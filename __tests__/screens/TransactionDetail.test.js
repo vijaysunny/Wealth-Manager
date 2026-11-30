@@ -335,3 +335,12 @@ test('A3: a picked time later than now is clamped to now', async () => {
   act(() => global.mockPicker.onChange({ type: 'dismissed' }, undefined));
   expect(screen.queryByTestId('date-picker')).toBeNull();
 });
+
+test('A2: the note is editable and saved', async () => {
+  const n = await open({ ...base, note: 'old' });
+  expect(screen.getByTestId('note-input').props.value).toBe('old');
+  fireEvent.changeText(screen.getByTestId('note-input'), '  Lunch with the team ');
+  fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(n.goBack).toHaveBeenCalled());
+  expect((await getAll()).find((x) => x.id === 'g1').note).toBe('Lunch with the team');
+});

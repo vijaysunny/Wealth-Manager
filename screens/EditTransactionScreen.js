@@ -44,6 +44,7 @@ import { payeeName, payeeKey, findSimilar } from '../utils/PayeeMatch';
 import { showSnackbar } from '../utils/Snackbar';
 import UpdateSimilarSheet from '../components/UpdateSimilarSheet';
 import TagEditor, { withPendingTag } from '../components/TagEditor';
+import { NOTE_MAX } from '../utils/ManualEntry';
 import { trackAsEmiPrefill } from '../utils/LoanForm';
 import { canLink, resplitForAmount } from '../utils/LoanLink';
 import { unlinkPayment } from '../utils/LoanService';
@@ -86,6 +87,7 @@ export default function EditTransactionScreen({ route, navigation }) {
   const [tags, setTags] = useState(() => (transaction.tags || []).map(normalizeTag).filter(Boolean));
   const [attachments, setAttachments] = useState(() => transaction.attachments || []);
   const [tagInput, setTagInput] = useState('');
+  const [note, setNote] = useState(transaction.note || ''); // Phase 15 A2
   const [accounts, setAccounts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [usedTags, setUsedTags] = useState([]);
@@ -247,6 +249,7 @@ export default function EditTransactionScreen({ route, navigation }) {
         title: name || category,
         category,
         tags: finalTags,
+        ...(note.trim() || transaction.note ? { note: note.trim().slice(0, NOTE_MAX) } : {}),
         attachments,
         ...(isTransfer ? {} : { account: accountName, accountId: account?.id ?? undefined }),
         date: fmtDate(date),
@@ -630,6 +633,37 @@ export default function EditTransactionScreen({ route, navigation }) {
               </Text>
             ) : null}
           </Collapsible>
+
+          {/* Phase 15 A2: a note of the owner's own */}
+          <Card>
+            <Text
+              style={{ color: t.text2, fontFamily: fonts.semibold, fontSize: 15, marginBottom: space.sm }}
+            >
+              Note
+            </Text>
+            <TextInput
+              testID="note-input"
+              accessibilityLabel="Note"
+              value={note}
+              onChangeText={setNote}
+              multiline
+              maxLength={NOTE_MAX}
+              placeholder="Add a note"
+              placeholderTextColor={t.placeholder}
+              style={{
+                color: t.text,
+                fontFamily: fonts.body,
+                fontSize: 16,
+                minHeight: 48,
+                borderWidth: 1,
+                borderColor: t.inputBorder,
+                borderRadius: radius.md,
+                paddingHorizontal: space.md,
+                paddingVertical: space.sm,
+                textAlignVertical: 'top',
+              }}
+            />
+          </Card>
 
           {/* B3: a SIP debit not matched to an investment automatically */}
           {!isTransfer &&

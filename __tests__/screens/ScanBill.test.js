@@ -3,7 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import Storage from '../../data/Storage';
 import { getAll } from '../../data/TransactionRepo';
-import ExpenseScreen from '../../screens/ExpenseScreen';
+import { ExpenseRoute as ExpenseScreen } from '../../screens/AddTransactionScreen';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
@@ -44,7 +44,7 @@ test('scanBill opens the camera; Save stores the expense with the photo', async 
   expect(require('../../utils/AttachmentPickers').pickFromCamera).toHaveBeenCalledTimes(1);
   fireEvent.changeText(screen.getByPlaceholderText('0'), '250');
   fireEvent.press(await screen.findByText('Food'));
-  fireEvent.press(screen.getByText(/save/i));
+  fireEvent.press(screen.getByText('Save expense'));
   await waitFor(() => expect(navigation.goBack).toHaveBeenCalled());
   const [tx] = await getAll();
   expect(tx.amount).toBe(250);
