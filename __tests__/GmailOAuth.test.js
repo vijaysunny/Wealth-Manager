@@ -81,10 +81,14 @@ test('401 refreshes once then retries', async () => {
   expect(mockRefresh).toHaveBeenCalledTimes(1);
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
-test('invalid grant clears credentials and requires reconnect', async () => {
+test('invalid grant clears the tokens (scopes kept for one reconnect) and requires reconnect', async () => {
   await tracker.signInWithGoogle();
   mockTokens = JSON.stringify({ ...JSON.parse(mockTokens), expiresAt: 0 });
   mockRefresh.mockRejectedValueOnce(Object.assign(new Error('Revoked'), { code: 'invalid_grant' }));
   expect(await tracker.syncGmailTransactions()).toEqual({ status: 'error', error: 'token_expired' });
-  expect(mockTokens).toBeNull();
+  const kept = JSON.parse(mockTokens);
+  expect(kept).toMatchObject({ expired: true });
+  expect(kept.refreshToken).toBeUndefined();
+  expect(kept.accessToken).toBeUndefined();
+  expect(await tracker.isGmailConnected()).toBe(false);
 });

@@ -96,3 +96,24 @@ test('cancelled sign-in, missing client and reconnect errors', async () => {
   expect(auth.needsReconnect('Google Drive error 500')).toBe(false);
   await expect(auth.googleFetch('https://example.test')).rejects.toThrow('not_authenticated');
 });
+
+test('after the 7-day expiry one reconnect asks for Gmail and Drive together', async () => {
+  granted(`openid email ${GMAIL} ${DRIVE}`);
+  await auth.signInWithGoogle([GMAIL, DRIVE]);
+  mockTokens = JSON.stringify({ ...JSON.parse(mockTokens), expiresAt: 0 });
+  mockRefresh.mockRejectedValueOnce(Object.assign(new Error('expired'), { code: 'invalid_grant' }));
+  global.fetch = jest.fn();
+  await expect(auth.googleFetch('https://example.test/x')).rejects.toThrow('token_expired');
+  // signed out: nothing works until reconnect, no token kept
+  expect(await auth.isGoogleConnected()).toBe(false);
+  expect(await auth.hasScope(GMAIL)).toBe(false);
+  expect(JSON.parse(mockTokens)).toEqual({ scopes: ['openid', 'email', GMAIL, DRIVE], expired: true });
+  // reconnect from Gmail only: the request still includes Drive
+  granted(`openid email ${GMAIL} ${DRIVE}`);
+  expect(await auth.signInWithGoogle([GMAIL])).toEqual({ success: true });
+  expect(mockRequest.mock.calls.at(-1)[0].scopes).toEqual(expect.arrayContaining([GMAIL, DRIVE]));
+  expect(await auth.hasScope(DRIVE)).toBe(true);
+  // signing out forgets the scopes too
+  await auth.signOutGoogle();
+  expect(mockTokens).toBeNull();
+});

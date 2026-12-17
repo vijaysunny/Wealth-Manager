@@ -5,7 +5,9 @@
  * signing in again keeps the scopes already granted (include_granted_scopes).
  *
  * While the Google project is in "Testing", Google expires the refresh token after 7 days:
- * refresh then fails with invalid_grant and callers get 'token_expired' (reconnect needed).
+ * refresh then fails with invalid_grant and callers get 'token_expired' (reconnect needed). The
+ * granted scopes are kept through that, so one reconnect brings back Gmail and Drive together.
+ * Signing out forgets everything.
  */
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
@@ -114,7 +116,12 @@ const refresh = () => {
         );
       } catch (error) {
         if (error.code === 'invalid_grant') {
-          await SecureStore.deleteItemAsync(TOKEN_KEY);
+          // Drop the dead tokens but remember what was granted, so one reconnect (from Gmail or
+          // from Drive) asks for every scope again instead of one sign-in per feature.
+          await SecureStore.setItemAsync(
+            TOKEN_KEY,
+            JSON.stringify({ scopes: previous.scopes || [...BASE_SCOPES, GMAIL_SCOPE], expired: true })
+          );
           throw new Error('token_expired');
         }
         throw error;
