@@ -9,5 +9,5 @@ test('Gmail is off by default and its entry points refuse to run (B1)', async ()
   delete process.env.EXPO_PUBLIC_ENABLE_GMAIL;
   expect(isGmailEnabled()).toBe(false);
   expect(await signInWithGoogle()).toEqual({ success: false, error: 'not_configured' });
-  expect(await syncGmailTransactions()).toEqual({ success: false, error: 'not_configured' });
+  expect(await syncGmailTransactions()).toEqual({ status: 'not_configured' });
 });

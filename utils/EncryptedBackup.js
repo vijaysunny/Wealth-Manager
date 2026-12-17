@@ -3,44 +3,53 @@ import { pbkdf2 } from '@noble/hashes/pbkdf2';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8 } from '@noble/hashes/utils';
 import { getRandomBytes } from 'expo-crypto';
-const derive = (password, salt) => pbkdf2(sha256, utf8ToBytes(password), salt, { c: 210000, dkLen: 32 });
-export const encryptBackup = (data, password) => {
-  if (password.length < 10) throw new Error('Use a backup passphrase of at least 10 characters');
-  const salt = getRandomBytes(16),
-    nonce = getRandomBytes(12);
-  const header = {
-    app: 'WealthManager',
-    encrypted: true,
-    version: 1,
-    kdf: 'PBKDF2-SHA256',
-    iterations: 210000,
-  };
-  const aad = utf8ToBytes(JSON.stringify(header));
-  const ciphertext = gcm(derive(password, salt), nonce, aad).encrypt(utf8ToBytes(JSON.stringify(data)));
-  return { ...header, salt: bytesToHex(salt), nonce: bytesToHex(nonce), ciphertext: bytesToHex(ciphertext) };
+const ITERATIONS = 210000;
+const HEADER = {
+  app: 'WealthManager',
+  encrypted: true,
+  version: 1,
+  kdf: 'PBKDF2-SHA256',
+  iterations: ITERATIONS,
 };
-export const decryptBackup = (envelope, password) => {
+const derive = (password, salt) => pbkdf2(sha256, utf8ToBytes(password), salt, { c: ITERATIONS, dkLen: 32 });
+const checkPassword = (password) => {
+  if (String(password || '').length < 10)
+    throw new Error('Use a backup passphrase of at least 10 characters');
+};
+/**
+ * The slow step (PBKDF2), done once: { salt, key } as hex. Drive auto-backup keeps this in
+ * SecureStore so a daily backup only runs AES-GCM. Same envelope format as encryptBackup.
+ */
+export const deriveBackupKey = (password, saltHex = null) => {
+  checkPassword(password);
+  const salt = saltHex ? hexToBytes(saltHex) : getRandomBytes(16);
+  return { salt: bytesToHex(salt), key: bytesToHex(derive(password, salt)) };
+};
+export const encryptBackupWithKey = (data, { salt, key }) => {
+  const nonce = getRandomBytes(12);
+  const aad = utf8ToBytes(JSON.stringify(HEADER));
+  const ciphertext = gcm(hexToBytes(key), nonce, aad).encrypt(utf8ToBytes(JSON.stringify(data)));
+  return { ...HEADER, salt, nonce: bytesToHex(nonce), ciphertext: bytesToHex(ciphertext) };
+};
+export const encryptBackup = (data, password) => encryptBackupWithKey(data, deriveBackupKey(password));
+const checkEnvelope = (envelope) => {
   if (
-    envelope.app !== 'WealthManager' ||
+    envelope?.app !== 'WealthManager' ||
     envelope.version !== 1 ||
     envelope.kdf !== 'PBKDF2-SHA256' ||
-    envelope.iterations !== 210000
+    envelope.iterations !== ITERATIONS
   )
     throw new Error('Unsupported encrypted backup');
+};
+/** Decrypt with a key from deriveBackupKey (its salt must match the envelope's). */
+export const decryptBackupWithKey = (envelope, key) => {
+  checkEnvelope(envelope);
   try {
-    const salt = hexToBytes(envelope.salt),
-      nonce = hexToBytes(envelope.nonce);
-    if (salt.length !== 16 || nonce.length !== 12) throw new Error('Invalid backup');
-    const header = {
-      app: 'WealthManager',
-      encrypted: true,
-      version: 1,
-      kdf: 'PBKDF2-SHA256',
-      iterations: 210000,
-    };
+    const nonce = hexToBytes(envelope.nonce);
+    if (hexToBytes(envelope.salt).length !== 16 || nonce.length !== 12) throw new Error('Invalid backup');
     return JSON.parse(
       bytesToUtf8(
-        gcm(derive(password, salt), nonce, utf8ToBytes(JSON.stringify(header))).decrypt(
+        gcm(hexToBytes(key), nonce, utf8ToBytes(JSON.stringify(HEADER))).decrypt(
           hexToBytes(envelope.ciphertext)
         )
       )
@@ -48,4 +57,14 @@ export const decryptBackup = (envelope, password) => {
   } catch {
     throw new Error('Wrong passphrase or damaged backup');
   }
+};
+export const decryptBackup = (envelope, password) => {
+  checkEnvelope(envelope);
+  let key;
+  try {
+    key = bytesToHex(derive(password, hexToBytes(envelope.salt)));
+  } catch {
+    throw new Error('Wrong passphrase or damaged backup');
+  }
+  return decryptBackupWithKey(envelope, key);
 };

@@ -2,6 +2,7 @@ import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import AsyncStorage from '../data/Storage';
 import { syncSms } from './SmsSync';
+import { maybeAutoBackup } from './DriveBackup';
 
 export const BACKGROUND_SYNC_TASK = 'BACKGROUND_SMS_SYNC';
 const MIGRATED_KEY = 'bg_task_migrated_to_background_task';
@@ -13,6 +14,8 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
     console.log('🔄 Background Sync Running...');
     const res = await syncSms();
     console.log('Background Sync result:', res.status, res.added);
+    // Daily Drive backup when due; it never throws and never fails the SMS task.
+    await maybeAutoBackup();
     return res.status === 'error'
       ? BackgroundTask.BackgroundTaskResult.Failed
       : BackgroundTask.BackgroundTaskResult.Success;

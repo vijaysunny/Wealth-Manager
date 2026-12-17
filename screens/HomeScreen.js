@@ -17,6 +17,7 @@ import { getAll } from '../data/TransactionRepo';
 import { shiftMonth, formatMoney } from '../utils/Format';
 import { monthDate } from '../utils/TransactionQuery';
 import { backupStatus, LAST_BACKUP_KEY } from '../utils/BackupReminder';
+import { driveBackupView, loadDriveState } from '../utils/DriveBackup';
 import { permissionWarnings } from '../utils/PermissionHealth';
 import { hasReceivePermission, isTrackingEnabled } from '../utils/SmsTracking';
 import { notificationsAllowed } from '../utils/NotificationService';
@@ -52,12 +53,14 @@ export default function HomeScreen({ navigation }) {
   const [userName, setUserName] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [backup, setBackup] = useState(null);
+  const [drive, setDrive] = useState(null); // Drive auto-backup paused (sign-in expired / failing)
   const [permWarnings, setPermWarnings] = useState([]);
   const [people, setPeople] = useState({ owedToMe: 0, iOwe: 0 }); // E4 shortcut
   const [bill, setBill] = useState(null); // E2: the next bill due
 
   const loadData = useCallback(async () => {
     setBackup(backupStatus(await Storage.getItem(LAST_BACKUP_KEY)));
+    setDrive(driveBackupView(await loadDriveState().catch(() => ({ configured: false }))));
     setPermWarnings(
       permissionWarnings({
         platform: Platform.OS,
@@ -144,6 +147,19 @@ export default function HomeScreen({ navigation }) {
             }
             action={{
               label: 'Back up',
+              onPress: () => navigation.navigate('Backup'),
+            }}
+          />
+        )}
+
+        {loaded && drive?.alert && (
+          <Banner
+            testID="drive-banner"
+            tone="warn"
+            title={drive.title}
+            body={drive.error}
+            action={{
+              label: drive.reconnect ? 'Reconnect' : 'Fix',
               onPress: () => navigation.navigate('Backup'),
             }}
           />

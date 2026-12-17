@@ -22,7 +22,7 @@ export function SmsBox({ tx, onFind, finding }) {
     return (
       <View testID={`sms-${tx.id}`} style={box}>
         <Text style={{ color: t.muted, fontFamily: fonts.bold, fontSize: 12, letterSpacing: 0.5 }}>
-          {`SMS FROM ${String(tx.sms.sender || 'BANK').toUpperCase()}`}
+          {`${tx.sms.kind === 'email' ? 'EMAIL' : 'SMS'} FROM ${String(tx.sms.sender || 'BANK').toUpperCase()}`}
         </Text>
         <Text
           selectable

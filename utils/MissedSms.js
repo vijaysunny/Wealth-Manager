@@ -4,7 +4,8 @@
  * Review → Missed (Storage 'sms_missed') until the owner picks.
  *
  * sms_missed = { at, days, since, read, items: [tx + { ticked, likelyDuplicateOf?, duplicateReason? }],
- *                unreadable: [{ id, sender, body, date }], dropped: [bodyHash] }
+ *                unreadable: [{ id, sender, body, date }], dropped: [bodyHash], gmail?: { at, read, from } }
+ * Bank emails found by GmailTracker.findMissedEmails wait in the same list (gmailMsgId instead of smsId).
  * Every function takes injectable deps so the core is testable without a phone.
  */
 import Storage from '../data/Storage';
@@ -159,6 +160,7 @@ export const findMissedSms = async ({ days = 7, since = null } = {}, d) => {
   const items = markLikelyDuplicates([...kept, ...fresh], new Set(fresh.map((x) => x.id)));
   const read = Number.isFinite(res.read) ? res.read : (res.items || []).length + (res.unparsed || []).length;
   await saveMissed(storage, {
+    ...prev, // keeps the last Gmail scan's details
     at,
     days: since ? Math.ceil((at - minDate) / DAY) : Math.min(days, MAX_DAYS),
     since: since ? new Date(minDate).toISOString() : null,
@@ -203,7 +205,9 @@ export const ignoreMissed = async (ids, d) => {
   const { storage } = deps(d);
   const state = await loadMissed({ storage });
   const pick = new Set((ids || []).map(String));
-  const sources = state.items.filter((x) => pick.has(String(x.id)) && x.smsId).map((x) => `sms:${x.smsId}`);
+  const sources = state.items
+    .filter((x) => pick.has(String(x.id)) && (x.smsId || x.gmailMsgId))
+    .map((x) => (x.smsId ? `sms:${x.smsId}` : `gmail:${x.gmailMsgId}`));
   const rejected = JSON.parse((await storage.getItem(REJECTED_KEY)) || '[]');
   await storage.setItem(REJECTED_KEY, JSON.stringify([...new Set([...rejected, ...sources])]));
   await saveMissed(storage, { ...state, items: state.items.filter((x) => !pick.has(String(x.id))) });
@@ -291,12 +295,14 @@ export const syncStatus = ({ lastAuto, missed, now = Date.now() }) => {
   const last = Math.max(auto, manual);
   if (!last) return { title: 'SMS not checked yet', sub: 'Sync now reads your recent bank SMS' };
   const title = `SMS checked ${relativeTime(last, now)}`;
+  const mails = missed?.gmail?.at ? missed.gmail.read || 0 : null;
+  const andMails = mails === null ? '' : ` and ${mails} email${mails === 1 ? '' : 's'}`;
   if (manual && manual >= auto) {
     const n = missed.read || 0;
     const span = missed.since
       ? `since ${formatDayShort(missed.since)}`
       : `from the last ${missed.days || 7} days`;
-    return { title, sub: `Read ${n} bank message${n === 1 ? '' : 's'} ${span}` };
+    return { title, sub: `Read ${n} bank message${n === 1 ? '' : 's'}${andMails} ${span}` };
   }
   return { title, sub: 'New bank SMS are added automatically' };
 };

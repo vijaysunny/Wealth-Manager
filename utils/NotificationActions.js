@@ -213,6 +213,10 @@ export const handleResponse = async (response, { navigate } = {}) => {
       if (navigate) navigate('MonthReview', { month: data.month });
       return { status: 'opened' };
     }
+    if (data.screen === 'Backup') {
+      if (navigate) navigate('Backup');
+      return { status: 'opened' };
+    }
     if (!data.txId) return { status: 'ignored' };
     const action = parseAction(actionId);
     if (action.kind === 'open') {

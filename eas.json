@@ -7,17 +7,29 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "node": "24.12.0"
+      "node": "24.12.0",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_GMAIL": "true",
+        "EXPO_PUBLIC_GOOGLE_CLIENT_ID": "37222075326-70i8g0ik1ghqpjot731ravvb0e4rjlsm.apps.googleusercontent.com"
+      }
     },
     "preview": {
       "android": {
         "buildType": "apk"
       },
-      "node": "24.12.0"
+      "node": "24.12.0",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_GMAIL": "true",
+        "EXPO_PUBLIC_GOOGLE_CLIENT_ID": "37222075326-70i8g0ik1ghqpjot731ravvb0e4rjlsm.apps.googleusercontent.com"
+      }
     },
     "production": {
       "autoIncrement": true,
-      "node": "24.12.0"
+      "node": "24.12.0",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_GMAIL": "true",
+        "EXPO_PUBLIC_GOOGLE_CLIENT_ID": "37222075326-70i8g0ik1ghqpjot731ravvb0e4rjlsm.apps.googleusercontent.com"
+      }
     }
   },
   "submit": {

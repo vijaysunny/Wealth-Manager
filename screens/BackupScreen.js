@@ -1,7 +1,7 @@
 /**
  * Backup & restore (C5.8; moved out of Settings and the old SecurityPanel).
  * Back up now (plain JSON, shared out of the app), encrypted backup with a passphrase,
- * restore or merge (plain or encrypted), factory reset.
+ * restore or merge (plain or encrypted), Google Drive auto-backup (DriveBackupCard), factory reset.
  */
 import React, { useCallback, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
@@ -23,6 +23,7 @@ import { useTokens } from '../components/Theme';
 import { fonts, radius, space } from '../components/tokens';
 import { AppButton, Banner, Card, ScreenHeader, Section } from '../components/ui';
 import { suppressNextLock } from '../utils/LockSuppress';
+import DriveBackupCard from '../components/DriveBackupCard';
 
 export default function BackupScreen({ navigation }) {
   const t = useTokens();
@@ -114,40 +115,44 @@ export default function BackupScreen({ navigation }) {
       } catch {
         throw new Error('This file is not a WealthManager backup.');
       }
-      const raw = content.encrypted ? decryptBackup(content, password) : content;
-      const check = validateBackup(raw);
-      if (!check.ok) throw new Error(check.errors.join('\n'));
-      const fileCount = Object.keys(raw.attachmentFiles || {}).length;
-      // B1: the backup's files are written into this phone's folder only after Merge / Replace
-      const withFiles = () => restoreAttachmentFiles(raw);
-      const note = check.warnings.length ? `\n\n${check.warnings.join('\n')}` : '';
-      Alert.alert(
-        'Restore backup?',
-        `${formatSummary(raw)}${fileCount ? `\n• Files: ${fileCount}` : ''}${note}\n\nMerge keeps current balances and settings, adds new rows and skips duplicates. Replace overwrites what is in the backup.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Merge',
-            onPress: () =>
-              run('merge', async () => {
-                const r = await mergeRestore(await withFiles());
-                setPassword('');
-                Alert.alert('Merged', `${r.added} transactions added; ${r.skipped} skipped.`);
-              }),
-          },
-          {
-            text: 'Replace',
-            style: 'destructive',
-            onPress: () =>
-              run('replace', async () => {
-                await restoreBackup(await withFiles());
-                setPassword('');
-                Alert.alert('Restored', 'Restart the app to load the restored data.');
-              }),
-          },
-        ]
-      );
+      confirmRestore(content.encrypted ? decryptBackup(content, password) : content);
     });
+
+  // Shared by file restore and Drive restore: validate, show the summary, Merge or Replace.
+  const confirmRestore = (raw) => {
+    const check = validateBackup(raw);
+    if (!check.ok) throw new Error(check.errors.join('\n'));
+    const fileCount = Object.keys(raw.attachmentFiles || {}).length;
+    // B1: the backup's files are written into this phone's folder only after Merge / Replace
+    const withFiles = () => restoreAttachmentFiles(raw);
+    const note = check.warnings.length ? `\n\n${check.warnings.join('\n')}` : '';
+    Alert.alert(
+      'Restore backup?',
+      `${formatSummary(raw)}${fileCount ? `\n• Files: ${fileCount}` : ''}${note}\n\nMerge keeps current balances and settings, adds new rows and skips duplicates. Replace overwrites what is in the backup.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Merge',
+          onPress: () =>
+            run('merge', async () => {
+              const r = await mergeRestore(await withFiles());
+              setPassword('');
+              Alert.alert('Merged', `${r.added} transactions added; ${r.skipped} skipped.`);
+            }),
+        },
+        {
+          text: 'Replace',
+          style: 'destructive',
+          onPress: () =>
+            run('replace', async () => {
+              await restoreBackup(await withFiles());
+              setPassword('');
+              Alert.alert('Restored', 'Restart the app to load the restored data.');
+            }),
+        },
+      ]
+    );
+  };
 
   const reset = () =>
     Alert.alert(
@@ -184,6 +189,7 @@ export default function BackupScreen({ navigation }) {
             body="Your data lives only on this phone. Save a backup to Drive or another place you trust."
           />
         ) : null}
+        <DriveBackupCard onRestore={confirmRestore} />
         <Card>
           <Text style={{ color: t.text, fontFamily: fonts.semibold, fontSize: 17 }}>Back up now</Text>
           <Text

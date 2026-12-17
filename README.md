@@ -12,7 +12,14 @@ Use WealthManager_phase10.zip for the cumulative latest project. Earlier archive
 4. Build a native development app with `npm run android`, or use the existing EAS preview profile to create an APK (`eas build --platform android --profile preview`). An Android SDK/JDK or an authenticated EAS account is required. Expo Go cannot run the old native SMS modules.
 5. Choose manual entry or SMS tracking during onboarding. Tabs are Home · Accounts · Budget · Goals · Settings. New transfer and category rules are in Settings, bulk edit in the Transactions export menu, goal contributions under a goal's "Add money", and calculators on Accounts. Settings → Backup & restore holds plain and encrypted backups.
 
-Gmail is switched off by default (`EXPO_PUBLIC_ENABLE_GMAIL=false`); the owner relies on SMS and statements. It also remains unconfigured because no OAuth client was supplied. See docs/phase7-notes.md before entering an EXPO_PUBLIC_GOOGLE_CLIENT_ID. A Web client secret must never be bundled in the app; Google's Android custom-scheme restrictions must be resolved for the configured client before this PKCE implementation can be used.
+## Google: Gmail sync and Drive backup
+
+One Google sign-in (Android OAuth client, PKCE, no client secret) serves both. `eas.json` sets `EXPO_PUBLIC_ENABLE_GMAIL=true` and `EXPO_PUBLIC_GOOGLE_CLIENT_ID` for every build profile. Don't also set these as expo.dev environment variables: there they override `eas.json`.
+
+- Google Cloud: Android client for `com.vijay.wealthmanager` with the EAS keystore SHA-1, **Enable custom URI scheme** on, Gmail API enabled, and the scopes `openid`, `email`, `gmail.readonly` and `drive.file` under Data Access. The redirect is `com.vijay.wealthmanager:/oauthredirect`.
+- The project stays in **Testing**, because publishing a restricted scope needs a home page, a privacy policy and a verified domain. Google therefore ends the sign-in every 7 days. The app then shows "Drive backup paused · Reconnect" on Home and Backup, and sends one notification a day.
+- **Gmail sync** (Settings → Connect Gmail): after connecting, you choose the date to read emails from (up to 180 days back; change it any time under "Read emails from"). Only your banks' alert emails are read (Axis card and account, SBI Card and Equitas have their own readers; other banks fall back to the SMS parser). Like Sync now for SMS, nothing is added by itself. New ones wait in Review → Missed with **Show email**. An email for a payment already stored from SMS (same reference number, or same amount and card/account digits within 10 minutes, or the same payee within 30 minutes) is skipped. Same amount, card and day otherwise is listed unticked with the reason. The category starts as the one you last chose for that payee. Sync now on Home checks SMS and email, and opening the app checks email at most every 3 hours.
+- **Drive backup** (Settings → Backup & restore → Google Drive): always encrypted with your passphrase. The key is derived once and kept in SecureStore; the passphrase itself is not stored. It runs about once a day from the background task or when the app opens, into a "WealthManager Backups" folder. It keeps the newest backup of each of the last 7 days and 4 weeks. Bills and files are optional. Restore lists the Drive backups and asks for the passphrase if this phone didn't make the backup. With `drive.file` the app sees only files it created.
 
 ## Wallets and UPI Lite
 
@@ -102,11 +109,11 @@ What AI does: reads bank SMS the parser missed (max 16 new per sync, each SMS se
 
 ## Privacy
 
-- All data stays on this phone in an SQLite database. Nothing is uploaded; the only network calls are price lookups (MF NAV / Yahoo) that send the scheme code or ticker, and — only if you switch AI on — the AI requests described below.
+- All data stays on this phone in an SQLite database. Nothing is uploaded except encrypted Drive backups you switch on; the only network calls are price lookups (MF NAV / Yahoo) that send the scheme code or ticker, and — only if you switch AI on — the AI requests described below.
 - The database is **not encrypted** by the app. Anyone who can unlock and read the phone's app storage (root, adb backup on debuggable builds) can read it. The app lock hides the UI only.
 - A plain backup is readable JSON. Use the encrypted backup for anything you store in cloud drives or send through chat apps.
 - SMS bodies are parsed on the device. Since Phase 15 the bank SMS text (sender + up to 600 characters) is kept on the phone with each captured transaction so Review can show it; it is included in backups (use the encrypted one) but never logged, exported to CSV/XLSX, put in notifications or sent to AI (except the opt-in AI parsing of SMS the parser couldn't read).
-- Gmail import is off by default (`EXPO_PUBLIC_ENABLE_GMAIL`).
+- Gmail (read-only) and Drive (only files the app creates) talk to Google directly from the phone; there is no server. Drive backups are encrypted before upload.
 - AI is off until you turn on **Settings → AI assistant** and save a key. It then sends: bank SMS the regex parser could not read (9+ digit numbers masked), titles of transactions still in "General", statement text when the built-in parsers find no rows (you confirm the preview), and monthly totals for AI Assistant questions. Free providers' terms may allow them to use free-tier requests to improve their products.
 - Capture notifications show the amount, payee and account, and can appear on the lock screen; turn off "Category buttons on notifications" or hide sensitive notification content in Android settings if that matters. The Month in review share text has no payee names.
 - Uninstalling the app deletes everything not exported: back up regularly (Home warns after 30 days).

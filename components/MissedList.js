@@ -11,6 +11,7 @@ import { fonts, space } from './tokens';
 import AppButton from './ui/AppButton';
 import Card from './ui/Card';
 import OptionSheet from './ui/OptionSheet';
+import { syncNow } from '../utils/SyncNow';
 import { Checkbox, SmsBox } from './SmsBox';
 import { payeeOf } from '../utils/PayeeMatch';
 import { shortAccountName } from '../utils/TransactionList';
@@ -20,7 +21,6 @@ import { bulkDelete } from '../utils/FeatureService';
 import {
   addMissed,
   dropUnreadable,
-  findMissedSms,
   ignoreMissed,
   prefillFromSms,
   restoreMissed,
@@ -117,7 +117,7 @@ export default function MissedList({ missed, accounts = [], categories, navigati
           variant="secondary"
           loading={busy}
           style={{ marginTop: space.lg }}
-          onPress={() => act(() => findMissedSms())}
+          onPress={() => act(() => syncNow())}
         />
       </View>
     );
@@ -230,7 +230,7 @@ export default function MissedList({ missed, accounts = [], categories, navigati
                     paddingVertical: space.xs,
                   }}
                 >
-                  {open.has(id) ? 'Hide SMS' : 'Show SMS'}
+                  {`${open.has(id) ? 'Hide' : 'Show'} ${x.sms?.kind === 'email' ? 'email' : 'SMS'}`}
                 </Text>
                 {open.has(id) ? <SmsBox tx={x} /> : null}
               </View>

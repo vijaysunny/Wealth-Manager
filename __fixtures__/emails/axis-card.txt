@@ -1,0 +1,32 @@
+CLICK HERE
+
+17-12-2026
+
+Dear A B C,
+
+
+Here's the summary of your Axis Bank Credit Card Transaction:
+    
+Transaction Amount:
+INR 10
+    
+Merchant Name:
+TEA STALL ENT
+    
+Axis Bank Credit Card No.
+XX4321
+    
+Date & Time:
+17-12-2026, 16:16:53 IST
+    
+Available Limit*:
+INR 72319.49
+    
+Total Credit Limit*:
+INR 80000
+*The information above includes the available and total credit limit across all of your Axis Bank credit cards.
+If this transaction was not intiated by you:
+SMS BLOCK 4321  to +910000000000
+
+Regards,
+Axis Bank Ltd.

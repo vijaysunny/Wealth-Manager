@@ -13,7 +13,8 @@ import { useTokens } from './Theme';
 import { fonts, radius, space } from './tokens';
 import OptionSheet from './ui/OptionSheet';
 import { LAST_SYNC_KEY } from '../utils/SmsSync';
-import { findMissedSms, loadMissed, syncStatus, MAX_DAYS } from '../utils/MissedSms';
+import { loadMissed, syncStatus, MAX_DAYS } from '../utils/MissedSms';
+import { syncNow } from '../utils/SyncNow';
 import { showSnackbar } from '../utils/Snackbar';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -22,6 +23,7 @@ export default function SyncRow({ navigation }) {
   const t = useTokens();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null); // 'no_permission' | 'scan_failed'
+  const [mailProblem, setMailProblem] = useState(null); // 'reconnect' | 'failed'
   const [missed, setMissed] = useState(null);
   const [lastAuto, setLastAuto] = useState(null);
   const [menu, setMenu] = useState(false);
@@ -41,8 +43,10 @@ export default function SyncRow({ navigation }) {
     setMenu(false);
     setBusy(true);
     setProblem(null);
+    setMailProblem(null);
     try {
-      const r = await findMissedSms(opts);
+      const r = await syncNow(opts);
+      setMailProblem(r.mail.reconnect ? 'reconnect' : r.mail.status === 'error' ? 'failed' : null);
       if (r.status !== 'ok') setProblem(r.status);
       else if (!r.found && !r.unreadable) showSnackbar({ text: 'Up to date' });
       await load();
@@ -80,7 +84,9 @@ export default function SyncRow({ navigation }) {
         />
         <View style={{ flex: 1 }}>
           {busy ? (
-            <Text style={{ color: t.text, fontFamily: fonts.semibold, fontSize: 15 }}>Checking SMS…</Text>
+            <Text style={{ color: t.text, fontFamily: fonts.semibold, fontSize: 15 }}>
+              Checking SMS and email…
+            </Text>
           ) : problem === 'no_permission' ? (
             <Text style={{ color: t.warnText, fontFamily: fonts.medium, fontSize: 15 }}>
               {"Can't read SMS: permission is off. "}
@@ -108,7 +114,7 @@ export default function SyncRow({ navigation }) {
         <Pressable
           testID="sync-now"
           accessibilityRole="button"
-          accessibilityLabel={busy ? 'Checking SMS' : 'Sync now'}
+          accessibilityLabel={busy ? 'Checking SMS and email' : 'Sync now'}
           accessibilityHint="Long-press to choose how far back"
           accessibilityState={{ disabled: busy, busy }}
           disabled={busy}
@@ -148,6 +154,33 @@ export default function SyncRow({ navigation }) {
           <Ionicons name="ellipsis-vertical" size={18} color={t.muted} />
         </Pressable>
       </View>
+
+      {mailProblem ? (
+        <Text
+          testID="mail-problem"
+          style={{
+            color: t.warnText,
+            fontFamily: fonts.medium,
+            fontSize: 14,
+            marginTop: -space.sm,
+            marginBottom: space.md,
+            paddingHorizontal: space.xs,
+          }}
+        >
+          {mailProblem === 'reconnect'
+            ? 'Gmail sign-in expired, so bank emails were not checked. '
+            : "Couldn't read bank emails. Try again. "}
+          {mailProblem === 'reconnect' ? (
+            <Text
+              accessibilityRole="link"
+              onPress={() => navigation.navigate('Main', { screen: 'SettingsTab' })}
+              style={{ fontFamily: fonts.bold, textDecorationLine: 'underline' }}
+            >
+              Reconnect
+            </Text>
+          ) : null}
+        </Text>
+      ) : null}
 
       {count > 0 ? (
         <Pressable
@@ -192,7 +225,7 @@ export default function SyncRow({ navigation }) {
 
       <OptionSheet
         visible={menu}
-        title="Check SMS from"
+        title="Check SMS and email from"
         options={[
           { value: 7, label: 'Last 7 days' },
           { value: 30, label: 'Last 30 days' },

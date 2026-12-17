@@ -1,0 +1,9 @@
+Dear Customer,
+
+Greetings from Equitas Small Finance Bank!
+
+Please note that an amount of INR 20.00 has been debited from account # XXXXXXXX1357 Ref  towards UPI REF NO 444455556666 P2P-A B C-Payment from-UTIB0000001- HEAD OFFICE on 01-12-26. The available balance is INR 230.00. In case this transaction was not done by you Click  https://equitas.bank.in/unauthorized-transaction to report this transaction immediately.
+We are available 24/7 through our digital channels.
+
+Regards,
+Equitas SFB

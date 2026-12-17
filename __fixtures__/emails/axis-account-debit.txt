@@ -1,0 +1,22 @@
+16-12-2026
+
+Dear A B C,
+
+Here's the summary of your transaction:
+    
+Amount Debited:
+INR 50.00
+    
+Account Number:
+XX5678
+    
+Date & Time:
+16-12-26, 18:22:54 IST
+    
+Transaction Info:
+UPI/P2M/111122223333/City Metro
+
+If this transaction was not initiated by you:
+To block UPI:
+
+SMS BLOCKUPI <Customer ID> to +910000000000 from your registered mobile number.

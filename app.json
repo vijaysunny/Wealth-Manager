@@ -32,19 +32,6 @@
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.WAKE_LOCK"
       ],
-      "intentFilters": [
-        {
-          "action": "VIEW",
-          "autoVerify": true,
-          "data": [
-            {
-              "scheme": "wealthmanager",
-              "host": "auth"
-            }
-          ],
-          "category": ["BROWSABLE", "DEFAULT"]
-        }
-      ],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -53,7 +40,7 @@
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ]
     },
-    "scheme": "wealthmanager",
+    "scheme": ["wealthmanager", "com.vijay.wealthmanager"],
     "plugins": [
       [
         "expo-build-properties",

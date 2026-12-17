@@ -29,7 +29,12 @@ import {
   signOutGmail,
   isGmailConnected,
   syncGmailTransactions,
+  getGmailStartDate,
+  setGmailStartDate,
+  MAX_START_DAYS,
 } from '../utils/GmailTracker';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { formatDay } from '../utils/DateTime';
 import { isGmailEnabled, isAiAvailable } from '../utils/Features';
 import { backupStatus, LAST_BACKUP_KEY } from '../utils/BackupReminder';
 import { loadAiSettings, getApiKey, aiSummary } from '../utils/ai/AiConfig';
@@ -89,6 +94,8 @@ export default function SettingsScreen({ navigation }) {
   const [aiLine, setAiLine] = useState('');
   const [gmailConnected, setGmailConnected] = useState(false);
   const [gmailSyncing, setGmailSyncing] = useState(false);
+  const [gmailStart, setGmailStart] = useState(null); // ms: "Read emails from"
+  const [pickingStart, setPickingStart] = useState(false);
 
   const load = useCallback(async () => {
     setName((await Storage.getItem('user_name')) || '');
@@ -103,6 +110,7 @@ export default function SettingsScreen({ navigation }) {
     setBackup(backupStatus(await Storage.getItem(LAST_BACKUP_KEY)));
     setLocked((await SecureStore.getItemAsync(LOCK_KEY).catch(() => null)) === 'true');
     setGmailConnected(isGmailEnabled() && (await isGmailConnected()));
+    setGmailStart(await getGmailStartDate());
     if (isAiAvailable()) {
       const keys = Object.fromEntries(
         await Promise.all(Object.keys(PROVIDERS).map(async (id) => [id, !!(await getApiKey(id))]))
@@ -156,31 +164,41 @@ export default function SettingsScreen({ navigation }) {
 
   const gmailPress = async () => {
     if (gmailConnected) {
-      Alert.alert('Disconnect Gmail', 'Stop syncing Gmail bank emails?', [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Disconnect',
-          style: 'destructive',
-          onPress: async () => {
-            await signOutGmail();
-            setGmailConnected(false);
+      Alert.alert(
+        'Disconnect Gmail',
+        'Stop syncing Gmail bank emails? This signs out of Google, so Drive backup stops too until you reconnect.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Disconnect',
+            style: 'destructive',
+            onPress: async () => {
+              await signOutGmail();
+              setGmailConnected(false);
+            },
           },
-        },
-      ]);
+        ]
+      );
       return;
     }
     Alert.alert(
       'Connect Gmail',
-      'WealthManager reads your bank transaction emails (read-only). Google OAuth must be set up first.',
+      "WealthManager reads only your banks' alert emails (read-only). Transactions it finds wait in Review → Missed; nothing is added without you.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Connect',
           onPress: async () => {
+            suppressNextLock();
             const result = await signInWithGoogle();
             if (result.success) {
               setGmailConnected(true);
-              await gmailSync();
+              // the owner chooses how far back to read; nothing is added without Review
+              Alert.alert(
+                'Gmail connected',
+                'Choose the date to start reading bank emails from. What is found waits in Review → Missed for you to pick.',
+                [{ text: 'Choose date', onPress: () => setPickingStart(true) }]
+              );
             } else if (result.error === 'not_configured') {
               Alert.alert(
                 'Setup required',
@@ -197,14 +215,25 @@ export default function SettingsScreen({ navigation }) {
 
   const gmailSync = async () => {
     setGmailSyncing(true);
-    const result = await syncGmailTransactions();
+    const r = await syncGmailTransactions();
     setGmailSyncing(false);
-    if (result.success)
-      Alert.alert('Gmail synced', `Added ${result.added}. Skipped ${result.skipped} duplicates.`);
-    else if (result.error === 'token_expired') {
+    if (r.status === 'ok') {
+      if (r.found) navigation.navigate('ReviewAccounts', { tab: 'missed' });
+      else Alert.alert('Gmail', `Read ${r.read} bank email${r.read === 1 ? '' : 's'}. Nothing new to add.`);
+    } else if (r.status === 'not_connected' || r.error === 'token_expired') {
       setGmailConnected(false);
-      Alert.alert('Session expired', 'Connect Gmail again.');
-    } else Alert.alert('Sync error', result.error || 'Unknown error');
+      Alert.alert(
+        'Gmail sign-in expired',
+        'Connect Gmail again. Google asks every 7 days while the app is in testing.'
+      );
+    } else Alert.alert('Gmail', `Couldn't read bank emails. ${r.error || ''}`.trim());
+  };
+
+  const pickStart = async (_, date) => {
+    setPickingStart(false);
+    if (!date) return;
+    setGmailStart(await setGmailStartDate(date));
+    await gmailSync();
   };
 
   const axioImport = () =>
@@ -325,16 +354,35 @@ export default function SettingsScreen({ navigation }) {
                 <ListRow
                   label={gmailConnected ? 'Gmail connected' : 'Connect Gmail'}
                   sublabel={
-                    gmailSyncing ? 'Syncing…' : 'Reads bank transaction emails; duplicates are skipped'
+                    gmailSyncing
+                      ? 'Reading bank emails…'
+                      : 'Bank alert emails go to Review → Missed; ones already added from SMS are skipped'
                   }
                   onPress={gmailPress}
                 />
                 {gmailConnected && (
                   <>
                     <Divider t={t} />
-                    <ListRow label="Sync Gmail now" onPress={() => !gmailSyncing && gmailSync()} />
+                    <ListRow
+                      testID="gmail-start"
+                      label="Read emails from"
+                      value={gmailStart ? formatDay(gmailStart) : 'Choose a date'}
+                      onPress={() => setPickingStart(true)}
+                    />
+                    <Divider t={t} />
+                    <ListRow label="Check bank emails now" onPress={() => !gmailSyncing && gmailSync()} />
                   </>
                 )}
+                {pickingStart ? (
+                  <DateTimePicker
+                    testID="gmail-start-picker"
+                    value={new Date(gmailStart || Date.now() - 7 * 86400000)}
+                    mode="date"
+                    minimumDate={new Date(Date.now() - MAX_START_DAYS * 86400000)}
+                    maximumDate={new Date()}
+                    onChange={pickStart}
+                  />
+                ) : null}
               </>
             )}
           </Group>

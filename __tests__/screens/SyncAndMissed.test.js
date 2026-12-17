@@ -73,9 +73,9 @@ describe('Home sync row', () => {
     render(<SyncRow navigation={nav()} />);
     expect(await screen.findByText('SMS not checked yet')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Sync now' }));
-    expect(await screen.findByText('Checking SMS…')).toBeTruthy();
+    expect(await screen.findByText('Checking SMS and email…')).toBeTruthy();
     const btn = screen.getByTestId('sync-now');
-    expect(btn.props.accessibilityLabel).toBe('Checking SMS');
+    expect(btn.props.accessibilityLabel).toBe('Checking SMS and email');
     expect(btn.props.accessibilityState.disabled).toBe(true);
     await act(async () => finish({ ok: true, items: [], unparsed: [], read: 312 }));
     expect(await screen.findByText('SMS checked just now')).toBeTruthy();

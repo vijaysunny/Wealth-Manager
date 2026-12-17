@@ -11,5 +11,5 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 test('missing client ID does not open OAuth or sync', async () => {
   expect(await signInWithGoogle()).toEqual({ success: false, error: 'not_configured' });
-  expect(await syncGmailTransactions()).toEqual({ success: false, error: 'not_configured' });
+  expect(await syncGmailTransactions()).toEqual({ status: 'not_configured' });
 });

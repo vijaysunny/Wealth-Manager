@@ -55,7 +55,11 @@ beforeEach(() => {
 test('code exchange sends verifier and secure credentials retain refresh token', async () => {
   expect(await tracker.signInWithGoogle()).toEqual({ success: true });
   expect(mockRequest).toHaveBeenCalledWith(
-    expect.objectContaining({ responseType: 'code', usePKCE: true, redirectUri: 'wealthmanager://auth' })
+    expect.objectContaining({
+      responseType: 'code',
+      usePKCE: true,
+      redirectUri: 'com.vijay.wealthmanager:/oauthredirect',
+    })
   );
   expect(mockExchange).toHaveBeenCalledWith(
     expect.objectContaining({ code: 'test-code', extraParams: { code_verifier: 'test-verifier' } }),
@@ -66,14 +70,14 @@ test('code exchange sends verifier and secure credentials retain refresh token',
 test('expired token refreshes and keeps refresh token when Google omits it', async () => {
   await tracker.signInWithGoogle();
   mockTokens = JSON.stringify({ ...JSON.parse(mockTokens), expiresAt: 0 });
-  expect(await tracker.syncGmailTransactions()).toMatchObject({ success: true, added: 0 });
+  expect(await tracker.syncGmailTransactions()).toMatchObject({ status: 'ok', found: 0 });
   expect(mockRefresh).toHaveBeenCalledTimes(1);
   expect(JSON.parse(mockTokens).refreshToken).toBe('test-refresh');
 });
 test('401 refreshes once then retries', async () => {
   await tracker.signInWithGoogle();
   global.fetch.mockResolvedValueOnce({ ok: false, status: 401 });
-  expect(await tracker.syncGmailTransactions()).toMatchObject({ success: true });
+  expect(await tracker.syncGmailTransactions()).toMatchObject({ status: 'ok' });
   expect(mockRefresh).toHaveBeenCalledTimes(1);
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
@@ -81,6 +85,6 @@ test('invalid grant clears credentials and requires reconnect', async () => {
   await tracker.signInWithGoogle();
   mockTokens = JSON.stringify({ ...JSON.parse(mockTokens), expiresAt: 0 });
   mockRefresh.mockRejectedValueOnce(Object.assign(new Error('Revoked'), { code: 'invalid_grant' }));
-  expect(await tracker.syncGmailTransactions()).toEqual({ success: false, error: 'token_expired' });
+  expect(await tracker.syncGmailTransactions()).toEqual({ status: 'error', error: 'token_expired' });
   expect(mockTokens).toBeNull();
 });

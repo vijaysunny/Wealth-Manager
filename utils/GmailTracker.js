@@ -1,173 +1,228 @@
-import * as AuthSession from 'expo-auth-session';
-import * as WebBrowser from 'expo-web-browser';
-import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '../data/Storage';
-import { saveWithDedup } from './DeduplicationEngine';
-import { parseTransactionText } from './TransactionParser';
+import { getAll } from '../data/TransactionRepo';
+import { guessCategory } from './TransactionParser';
 import { capturedFields } from './CaptureMapper';
+import { parseBankEmail, emailExcerpt } from './EmailParsers';
+import { categoryFromHistory, findTwin } from './EmailMatch';
+import { loadMissed, MISSED_KEY } from './MissedSms';
 import { isGmailEnabled } from './Features';
 import { extractEmailText } from './GmailMime';
-WebBrowser.maybeCompleteAuthSession();
-const KEY = 'gmail_oauth_credentials';
+import {
+  GMAIL_SCOPE,
+  googleFetch,
+  hasScope,
+  isGoogleConfigured,
+  signInWithGoogle as googleSignIn,
+  signOutGoogle,
+} from './GoogleAuth';
+export { getStoredToken, GOOGLE_REDIRECT_URI as GMAIL_REDIRECT_URI } from './GoogleAuth';
 const SYNC = 'gmail_last_sync_time';
-const clientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '';
-const redirectUri = 'wealthmanager://auth';
-const discovery = {
-  authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-  tokenEndpoint: 'https://oauth2.googleapis.com/token',
-  revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
-};
-let refreshing, syncing;
-const load = async () => {
-  await AsyncStorage.removeItem('gmail_oauth_token');
-  const raw = await SecureStore.getItemAsync(KEY);
-  return raw ? JSON.parse(raw) : null;
-};
-const store = async (response, previous = {}) => {
-  const tokens = {
-    accessToken: response.accessToken,
-    refreshToken: response.refreshToken || previous.refreshToken,
-    expiresAt: (response.issuedAt || Date.now() / 1000) * 1000 + (response.expiresIn || 3600) * 1000,
-  };
-  if (!tokens.refreshToken)
-    throw new Error('No refresh token returned. Revoke Google app access and reconnect.');
-  await SecureStore.setItemAsync(KEY, JSON.stringify(tokens));
-  return tokens;
-};
-export const signInWithGoogle = async () => {
-  if (!clientId || !isGmailEnabled()) return { success: false, error: 'not_configured' };
-  try {
-    const request = new AuthSession.AuthRequest({
-      clientId,
-      redirectUri,
-      responseType: AuthSession.ResponseType.Code,
-      usePKCE: true,
-      scopes: ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly'],
-      extraParams: { access_type: 'offline', prompt: 'consent' },
-    });
-    const result = await request.promptAsync(discovery);
-    if (result.type !== 'success' || !result.params.code) return { success: false, error: result.type };
-    await store(
-      await AuthSession.exchangeCodeAsync(
-        {
-          clientId,
-          redirectUri,
-          code: result.params.code,
-          extraParams: { code_verifier: request.codeVerifier },
-        },
-        discovery
-      )
-    );
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-};
-const refresh = () => {
-  if (!refreshing)
-    refreshing = (async () => {
-      const previous = await load();
-      if (!previous?.refreshToken) throw new Error('not_authenticated');
-      try {
-        return await store(
-          await AuthSession.refreshAsync({ clientId, refreshToken: previous.refreshToken }, discovery),
-          previous
-        );
-      } catch (error) {
-        if (error.code === 'invalid_grant') {
-          await SecureStore.deleteItemAsync(KEY);
-          throw new Error('token_expired');
-        }
-        throw error;
-      }
-    })().finally(() => {
-      refreshing = null;
-    });
-  return refreshing;
-};
-export const getStoredToken = async () => (await load())?.accessToken || null;
-export const isGmailConnected = async () => !!(await load())?.refreshToken;
+export const GMAIL_START_KEY = 'gmail_start_date'; // the owner's "read emails from" date (ISO)
+const REJECTED_KEY = 'rejected_sources';
+const DAY = 86400000;
+export const DEFAULT_START_DAYS = 7;
+export const MAX_START_DAYS = 180;
+const MAX_MESSAGES = 300;
+/**
+ * Only the owner's banks' alert emails: their sender domains (old and new .bank.in) plus the
+ * alerts' own wording, in case a bank mails from another domain. Gmail {a b} means a OR b.
+ */
+export const BANK_EMAIL_QUERY =
+  '{from:axisbank.com from:axis.bank.in from:sbicard.com from:equitasbank.com from:equitas.bank.in ' +
+  '"Axis Bank Credit Card Transaction" "spent on your SBI Credit Card" "Equitas Small Finance Bank"}';
+let syncing;
+const configured = () => isGoogleConfigured() && isGmailEnabled();
+export const signInWithGoogle = async () =>
+  configured() ? googleSignIn([GMAIL_SCOPE]) : { success: false, error: 'not_configured' };
+export const isGmailConnected = () => hasScope(GMAIL_SCOPE);
+/** Disconnecting Gmail signs out of Google, so Drive backup stops too until reconnected. */
 export const signOutGmail = async () => {
-  const tokens = await load();
-  await SecureStore.deleteItemAsync(KEY);
+  await signOutGoogle();
   await AsyncStorage.removeItem(SYNC);
-  if (tokens) {
-    try {
-      await fetch(discovery.revocationEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `token=${encodeURIComponent(tokens.refreshToken || tokens.accessToken)}`,
-      });
-    } catch {
-      /* local sign-out works offline */
-    }
-  }
+  await AsyncStorage.removeItem(GMAIL_START_KEY); // asked again on the next connect
 };
-const gmailFetch = async (path) => {
-  let tokens = await load();
-  if (!tokens) throw new Error('not_authenticated');
-  if (tokens.expiresAt <= Date.now() + 60000) tokens = await refresh();
-  const send = (token) =>
-    fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-  let response = await send(tokens.accessToken);
-  if (response.status === 401) response = await send((await refresh()).accessToken);
-  if (!response.ok)
-    throw new Error(response.status === 401 ? 'token_expired' : `Gmail API error: ${response.status}`);
+const defaultGmailFetch = async (path) => {
+  const response = await googleFetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`);
+  if (!response.ok) throw new Error(`Gmail API error: ${response.status}`);
   return response.json();
 };
-const runSync = async () => {
-  if (!clientId || !isGmailEnabled()) return { success: false, error: 'not_configured' };
+
+/** The chosen start date (ms), or null when the owner hasn't picked one. */
+export const getGmailStartDate = async (storage = AsyncStorage) => {
+  const v = Date.parse((await storage.getItem(GMAIL_START_KEY)) || '');
+  return Number.isFinite(v) ? v : null;
+};
+/** Read emails from this day (start of day). Changing it re-reads from the new date. */
+export const setGmailStartDate = async (date, storage = AsyncStorage) => {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  await storage.setItem(GMAIL_START_KEY, d.toISOString());
+  await storage.removeItem(SYNC);
+  return d.getTime();
+};
+
+/** Where this scan starts: the start date, or 2 days before the last scan (late emails). Pure. */
+export const scanFrom = ({ start, last, since, now }) => {
+  const floor = Math.max(start ?? now - DEFAULT_START_DAYS * DAY, now - MAX_START_DAYS * DAY);
+  if (since) return Math.max(floor, Number(new Date(since)));
+  return last ? Math.max(floor, Number(last) - 2 * DAY) : floor;
+};
+
+/** '"Axis Bank Alerts" <alerts@axisbank.com>' → 'Axis Bank Alerts'. Pure. */
+export const senderName = (from = '') =>
+  String(from)
+    .replace(/<[^>]*>/g, '')
+    .replace(/"/g, '')
+    .trim() || String(from).replace(/[<>]/g, '').trim();
+const header = (message, name) =>
+  (message.payload?.headers || []).find((h) => String(h.name).toLowerCase() === name)?.value || '';
+
+/** A parsed bank email as a Review → Missed item (same fields as an SMS capture). Pure. */
+export const emailToMissed = ({ id, from, subject, text }, parsed, history = []) => {
+  const when = new Date(parsed.when);
+  const person = parsed.channelMode && parsed.channelMode !== 'P2M';
+  const category = categoryFromHistory(parsed.payee, history) || guessCategory(parsed.payee || '');
+  return {
+    id: `missed_gmail_${id}`,
+    gmailMsgId: id,
+    gmailSubject: subject,
+    refNo: parsed.refNo || null,
+    title: parsed.payee || category,
+    merchant: person ? null : parsed.payee,
+    amount: parsed.amount,
+    type: parsed.type,
+    date: when.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+    fullDate: when.toISOString(),
+    exactTime: !!parsed.exactTime,
+    category,
+    account: parsed.bankName,
+    tags: ['gmail'],
+    categorySource: 'parser',
+    nameSource: 'parser',
+    extractedBalance: Number.isFinite(parsed.balance) ? parsed.balance : null,
+    ...capturedFields(parsed),
+    counterparty: person ? parsed.counterparty || parsed.payee : null,
+    sms: { kind: 'email', sender: from, body: emailExcerpt(text) },
+    ticked: true,
+  };
+};
+
+/**
+ * Sync now for Gmail (like Sync now for SMS, utils/MissedSms): reads the banks' emails since the
+ * chosen start date and lists in Review → Missed only those not stored, not ignored and not
+ * already listed. Nothing is added by itself. An email that repeats a stored SMS is dropped;
+ * a probable repeat is listed unticked with the reason.
+ * → { status: 'ok', read, found } | { status: 'not_configured' | 'not_connected' | 'error', error }
+ */
+export const findMissedEmails = async ({ since = null } = {}, d = {}) => {
+  const {
+    storage = AsyncStorage,
+    all = getAll,
+    fetchJson = defaultGmailFetch,
+    connected = isGmailConnected,
+    now = Date.now,
+  } = d;
+  if (!configured()) return { status: 'not_configured' };
+  // a start date means the owner set Gmail up: losing the sign-in then needs a Reconnect
+  if (!(await connected()))
+    return { status: 'not_connected', wasConnected: (await getGmailStartDate(storage)) !== null };
   try {
-    const startedAt = Date.now();
-    const last = await AsyncStorage.getItem(SYNC);
-    const since = last ? Number(last) - 60000 : startedAt - 30 * 86400000;
-    const query = encodeURIComponent(
-      `{subject:transaction subject:debited subject:credited subject:payment} after:${Math.floor(since / 1000)}`
-    );
+    const startedAt = now();
+    const start = scanFrom({
+      start: await getGmailStartDate(storage),
+      last: await storage.getItem(SYNC),
+      since,
+      now: startedAt,
+    });
+    const query = encodeURIComponent(`${BANK_EMAIL_QUERY} after:${Math.floor(start / 1000)}`);
+    const ids = [];
     let pageToken = '';
-    const transactions = [];
     do {
-      const page = await gmailFetch(
-        `messages?q=${query}&maxResults=100&pageToken=${encodeURIComponent(pageToken)}`
+      const page = await fetchJson(
+        `messages?q=${query}&maxResults=100${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`
       );
-      for (const { id } of page.messages || []) {
-        const message = await gmailFetch(`messages/${id}?format=full`);
-        const parsed = parseTransactionText(extractEmailText(message.payload) || message.snippet || '', {
-          bankFallback: 'Bank',
-        });
-        if (parsed)
-          transactions.push({
-            id: `gmail_${id}`,
-            gmailMsgId: id,
-            title: parsed.merchant || parsed.category,
-            merchant: parsed.merchant,
-            vpa: parsed.vpa,
-            amount: parsed.amount,
-            type: parsed.type,
-            fullDate: new Date(Number(message.internalDate)).toISOString(),
-            category: parsed.category,
-            account: parsed.bankName,
-            tags: ['Gmail-Sync'],
-            refNo: parsed.refNo,
-            extractedBalance: parsed.balance,
-            ...capturedFields(parsed),
-          });
-      }
-      pageToken = page.nextPageToken || '';
+      ids.push(...(page.messages || []).map((m) => m.id));
+      pageToken = ids.length < MAX_MESSAGES ? page.nextPageToken || '' : '';
     } while (pageToken);
-    const { added, skipped } = await saveWithDedup(transactions, { balanceMode: 'captured' });
-    await AsyncStorage.setItem(SYNC, String(startedAt));
-    return { success: true, added, skipped };
+
+    const stored = await all();
+    const storedIds = new Set(stored.map((t) => t.gmailMsgId).filter(Boolean));
+    const rejected = new Set(JSON.parse((await storage.getItem(REJECTED_KEY)) || '[]'));
+    const state = await loadMissed({ storage });
+    // waiting email items that were stored meanwhile (e.g. the SMS arrived late) leave the list
+    const items = state.items.filter(
+      (x) => !x.gmailMsgId || (!storedIds.has(x.gmailMsgId) && findTwin(x, stored)?.level !== 'certain')
+    );
+    const listed = new Set(items.map((x) => x.gmailMsgId).filter(Boolean));
+    const used = new Set();
+    const usedMissed = new Set();
+    const fresh = [];
+    for (const id of ids.slice(0, MAX_MESSAGES)) {
+      if (storedIds.has(id) || listed.has(id) || rejected.has(`gmail:${id}`)) continue;
+      const message = await fetchJson(`messages/${id}?format=full`);
+      const text = extractEmailText(message.payload) || message.snippet || '';
+      const from = header(message, 'from');
+      const parsed = parseBankEmail({ text, from, receivedAt: Number(message.internalDate) || null });
+      if (!parsed || parsed.when < start - DAY) continue;
+      const item = emailToMissed(
+        { id, from: senderName(from), subject: header(message, 'subject'), text },
+        parsed,
+        stored
+      );
+      const twin = findTwin(item, stored, used);
+      if (twin) used.add(String(twin.tx.id));
+      if (twin?.level === 'certain') continue;
+      // the same payment may also be waiting as a missed SMS
+      const pending =
+        twin ||
+        findTwin(
+          item,
+          items.filter((x) => !x.gmailMsgId),
+          usedMissed
+        );
+      if (pending && !twin) usedMissed.add(String(pending.tx.id));
+      if (pending)
+        Object.assign(item, {
+          ticked: false,
+          likelyDuplicateOf: pending.tx.id,
+          duplicateReason: pending.reason,
+        });
+      listed.add(id);
+      fresh.push(item);
+    }
+    await storage.setItem(
+      MISSED_KEY,
+      JSON.stringify({
+        ...state,
+        items: [...items, ...fresh],
+        gmail: { at: startedAt, read: ids.length, from: new Date(start).toISOString() },
+      })
+    );
+    await storage.setItem(SYNC, String(startedAt));
+    return { status: 'ok', read: ids.length, found: fresh.length };
   } catch (error) {
-    return { success: false, error: error.message };
+    return { status: 'error', error: error.message };
   }
 };
-export const syncGmailTransactions = () => {
+
+/** One Gmail scan at a time; a second call joins the running one. */
+export const syncGmailTransactions = (opts) => {
   if (!syncing)
-    syncing = runSync().finally(() => {
+    syncing = findMissedEmails(opts).finally(() => {
       syncing = null;
     });
   return syncing;
+};
+
+export const AUTO_CHECK_EVERY_MS = 3 * 3600000;
+/** Foreground catch-up: list new bank emails at most every 3 hours. Never throws. */
+export const maybeCheckEmails = async (now = Date.now(), storage = AsyncStorage) => {
+  try {
+    if (!configured() || (await getGmailStartDate(storage)) === null) return { skipped: 'not_set_up' };
+    const last = Number(await storage.getItem(SYNC)) || 0;
+    if (now - last < AUTO_CHECK_EVERY_MS) return { skipped: 'not_due' };
+    return await syncGmailTransactions();
+  } catch (error) {
+    return { status: 'error', error: error?.message };
+  }
 };

@@ -40,6 +40,8 @@ import SavingsScreen from './screens/SavingsScreen';
 import RecurringScreen from './screens/RecurringScreen';
 import ReviewAccountsScreen from './screens/ReviewAccountsScreen';
 import ReviewAccountDetailScreen from './screens/ReviewAccountDetailScreen';
+import { maybeAutoBackup } from './utils/DriveBackup';
+import { maybeCheckEmails } from './utils/GmailTracker';
 import BackupScreen from './screens/BackupScreen';
 import CategoriesScreen from './screens/CategoriesScreen';
 import PayeeRulesScreen from './screens/PayeeRulesScreen';
@@ -146,6 +148,8 @@ function AppContent() {
         await saveNetWorthSnapshot();
         await scheduleMonthReview().catch(() => null); // E6: 'Your November summary is ready' on the 1st
         await refreshBillReminders().catch(() => null); // E2: the next reminder after one has fired
+        await maybeAutoBackup(); // daily Drive backup if the background task has not run
+        await maybeCheckEmails(); // bank emails → Review → Missed, at most every 3 hours
       } catch (err) {
         console.warn('Catch-up error:', err);
       }
