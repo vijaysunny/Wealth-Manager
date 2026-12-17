@@ -12,6 +12,7 @@ jest.mock('../../utils/NotificationService', () => ({ sendTransactionNotificatio
 const ACCTS = () => [
   { id: 'axis', name: 'Axis Bank', type: 'Bank Account', balance: 9500 },
   { id: 'lite', name: 'UPI Lite', type: 'Wallet', subType: 'UPI Lite', linkedBankId: 'axis', balance: 500 },
+  { id: 'card', name: 'SBI Card', type: 'Credit Card', balance: -2000 },
 ];
 const accounts = async () => JSON.parse(await Storage.getItem('user_wealth_accounts'));
 const bal = async (id) => (await accounts()).find((a) => a.id === id).balance;
@@ -25,7 +26,7 @@ test('pure diff', () => {
   expect(computeReconcile(ACCTS()[1], 380)).toEqual({ diff: 120, action: 'expense' });
   expect(computeReconcile(ACCTS()[1], 500.0)).toEqual({ diff: 0, action: 'none' });
   expect(computeReconcile(ACCTS()[1], 510.5)).toEqual({ diff: -10.5, action: 'income' });
-  expect(() => computeReconcile(ACCTS()[0], 1)).toThrow('wallet');
+  expect(() => computeReconcile(ACCTS()[2], 1)).toThrow('bank, wallet or cash');
   expect(() => computeReconcile(ACCTS()[1], -1)).toThrow();
 });
 
@@ -85,7 +86,7 @@ test('deleting the adjustment restores the tracked balance (reversible)', async 
 });
 
 test('invalid input rolls back: nothing stored, balances untouched', async () => {
-  await expect(reconcileWallet('axis', 1, { requestId: 'f' })).rejects.toThrow();
+  await expect(reconcileWallet('card', 1, { requestId: 'f' })).rejects.toThrow();
   await expect(
     reconcileWallet('lite', 700, { requestId: 'g', mode: 'topup' }).then(() => null)
   ).resolves.toBeNull();
@@ -105,4 +106,14 @@ test('needsReconcile: only a wallet below zero (A7.9)', () => {
   expect(needsReconcile({ type: 'Wallet', balance: 0 })).toBe(false);
   expect(needsReconcile({ type: 'Bank Account', balance: -20 })).toBe(false);
   expect(needsReconcile(null)).toBe(false);
+});
+
+test('balance check: a bank account gap becomes "Unrecorded spends"; higher is a "Balance correction"', async () => {
+  const { tx } = await reconcileWallet('axis', 9000, { requestId: 'bank1' });
+  expect(tx).toMatchObject({ type: 'expense', title: 'Unrecorded spends', amount: 500, accountId: 'axis' });
+  expect(await bal('axis')).toBe(9000);
+  const up = await reconcileWallet('axis', 9100, { requestId: 'bank2' });
+  expect(up.tx).toMatchObject({ type: 'income', title: 'Balance correction', amount: 100 });
+  expect(await bal('axis')).toBe(9100);
+  expect(computeReconcile({ type: 'Cash', balance: 50 }, 20)).toEqual({ diff: 30, action: 'expense' });
 });

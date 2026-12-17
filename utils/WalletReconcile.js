@@ -1,6 +1,8 @@
 /**
  * WalletReconcile.js (plan A4.1) - pure. Most UPI Lite payments send no bank SMS, so the
  * owner periodically types the balance the UPI app shows; the gap becomes one entry.
+ * The weekly balance check (screens/BalanceCheckScreen) does the same for bank and cash accounts:
+ * payments under ₹500 send no SMS, so the bank balance shows what was missed.
  */
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
@@ -10,9 +12,13 @@ const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
  *   diff < 0 → 'income' "Wallet correction" (or 'topup' transfer from the linked bank)
  *   diff = 0 → 'none'
  */
+/** Accounts the balance check can reconcile: money you spend from, not cards or loans. */
+export const CHECKABLE_TYPES = ['Bank Account', 'Wallet', 'Cash'];
+export const isCheckable = (account) => !!account && CHECKABLE_TYPES.includes(account.type);
+
 export const computeReconcile = (account, entered) => {
   const value = Number(entered);
-  if (!account || account.type !== 'Wallet') throw new Error('Choose a wallet account');
+  if (!isCheckable(account)) throw new Error('Choose a bank, wallet or cash account');
   if (!Number.isFinite(value) || value < 0) throw new Error('Enter the balance shown in the app (0 or more)');
   const diff = round2(Number(account.balance || 0) - value);
   return { diff, action: diff > 0 ? 'expense' : diff < 0 ? 'income' : 'none' };
@@ -37,7 +43,12 @@ export const reconcileTransaction = (
     tags: ['Reconciled'],
   };
   if (action === 'expense')
-    return { ...base, type: 'expense', title: 'Unrecorded wallet spends', category: category || 'General' };
+    return {
+      ...base,
+      type: 'expense',
+      title: account.type === 'Wallet' ? 'Unrecorded wallet spends' : 'Unrecorded spends',
+      category: category || 'General',
+    };
   if (mode === 'topup') {
     if (!account.linkedBankId) throw new Error('Link a bank to this wallet to record a top-up');
     return {
@@ -52,7 +63,8 @@ export const reconcileTransaction = (
       toAccount: account.name,
     };
   }
-  return { ...base, type: 'income', title: 'Wallet correction', category: category || 'Wallet correction' };
+  const correction = account.type === 'Wallet' ? 'Wallet correction' : 'Balance correction';
+  return { ...base, type: 'income', title: correction, category: category || correction };
 };
 
 /** A7.9: a wallet below zero means spends/top-ups were missed - prompt a reconcile. Never throws. */

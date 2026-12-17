@@ -97,10 +97,20 @@ describe('C5.8 Settings layout', () => {
     const n = nav();
     const S = SettingsScreen();
     render(<S navigation={n} />);
-    expect(await screen.findByText('Capture')).toBeTruthy();
+    expect(await screen.findByText('Sync')).toBeTruthy();
+    expect(screen.getByText('Reminders & notifications')).toBeTruthy();
     expect(screen.getByText('Money')).toBeTruthy();
-    expect(screen.getByText('Security & backup')).toBeTruthy();
+    expect(screen.getByText('Backup & security')).toBeTruthy();
+    expect(screen.getByText('Reset')).toBeTruthy();
     expect(await screen.findByText('Never backed up')).toBeTruthy();
+    // the test notification button is gone
+    expect(screen.queryByText('Send a test notification')).toBeNull();
+    // default reminders: lunch, evening and the weekly balance check
+    expect(await screen.findByText('1:30 pm, 8:30 pm · balance check Sun')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: /^Reminders/ }));
+    expect(n.navigate).toHaveBeenCalledWith('Reminders');
+    fireEvent.press(screen.getByRole('button', { name: /^Balance check/ }));
+    expect(n.navigate).toHaveBeenCalledWith('BalanceCheck');
     fireEvent.press(screen.getByRole('button', { name: /^Backup & restore/ }));
     expect(n.navigate).toHaveBeenCalledWith('Backup');
     fireEvent.press(screen.getByRole('button', { name: /^Categories/ }));
@@ -144,7 +154,8 @@ describe('C5.8 Categories and Backup screens', () => {
     expect(await screen.findByText('Never backed up')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Back up now' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Restore or merge a backup' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Delete all data' })).toBeTruthy();
+    // Delete all data moved to Settings → Reset
+    expect(screen.queryByRole('button', { name: 'Delete all data' })).toBeNull();
   });
 });
 
@@ -194,4 +205,53 @@ test('E3: "Category buttons on notifications" is on by default and can be turned
   await waitFor(() => expect(sw().props.value).toBe(true));
   fireEvent(sw(), 'valueChange', false);
   await waitFor(async () => expect(await Storage.getItem('notif_category_buttons')).toBe('false'));
+});
+
+describe('Settings → Reset', () => {
+  test('Reset settings puts preferences back and keeps data', async () => {
+    const alert = jest.spyOn(RN.Alert, 'alert').mockImplementation(() => {});
+    await Storage.setItem('notif_category_buttons', 'false');
+    await Storage.setItem('log_reminders', JSON.stringify([]));
+    await Storage.setItem('user_name', 'Test Owner');
+    const S = SettingsScreen();
+    render(<S navigation={nav()} />);
+    await screen.findByText('All off');
+    fireEvent.press(screen.getByRole('button', { name: /^Reset settings/ }));
+    const [title, , buttons] = alert.mock.calls.find((c) => c[0] === 'Reset settings?');
+    expect(title).toBe('Reset settings?');
+    await act(async () => buttons.find((b) => b.text === 'Reset').onPress());
+    expect(await Storage.getItem('notif_category_buttons')).toBeNull();
+    expect(await Storage.getItem('log_reminders')).toBeNull();
+    expect(await Storage.getItem('user_name')).toBe('Test Owner');
+    expect(await screen.findByText('1:30 pm, 8:30 pm · balance check Sun')).toBeTruthy();
+    expect(alert).toHaveBeenCalledWith('Settings reset', 'Your data was not changed.');
+  });
+
+  test('Delete all data offers a backup first and needs DELETE typed', async () => {
+    const alert = jest.spyOn(RN.Alert, 'alert').mockImplementation(() => {});
+    await Storage.setItem('user_name', 'Test Owner');
+    const n = nav();
+    const S = SettingsScreen();
+    render(<S navigation={n} />);
+    await screen.findByText('Test Owner');
+    fireEvent.press(screen.getByRole('button', { name: /^Delete all data/ }));
+    let buttons = alert.mock.calls.find((c) => c[0] === 'Delete all data?')[2];
+    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Back up first', 'Continue']);
+    buttons.find((b) => b.text === 'Back up first').onPress();
+    expect(n.navigate).toHaveBeenCalledWith('Backup');
+
+    fireEvent.press(screen.getByRole('button', { name: /^Delete all data/ }));
+    buttons = alert.mock.calls.filter((c) => c[0] === 'Delete all data?').at(-1)[2];
+    await act(async () => buttons.find((b) => b.text === 'Continue').onPress());
+    const input = await screen.findByLabelText('Type DELETE to confirm');
+    fireEvent.changeText(input, 'delete');
+    await act(async () => fireEvent.press(screen.getAllByRole('button', { name: 'Delete all data' }).at(-1)));
+    expect(alert).toHaveBeenCalledWith('Not deleted', expect.stringMatching(/DELETE/));
+    expect(await Storage.getItem('user_name')).toBe('Test Owner');
+
+    fireEvent.changeText(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
+    await act(async () => fireEvent.press(screen.getAllByRole('button', { name: 'Delete all data' }).at(-1)));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('All data deleted', expect.any(String)));
+    expect(await Storage.getItem('user_name')).toBeNull();
+  });
 });

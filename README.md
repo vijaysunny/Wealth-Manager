@@ -87,6 +87,22 @@ One Google sign-in (Android OAuth client, PKCE, no client secret) serves both. `
 - An SMS older than the account's latest SMS balance doesn't change that balance and isn't counted twice (the later balance already includes it). The same goes for a card when a later available-limit SMS is known. Deleting such a row doesn't move the balance either.
 - **Review → Accounts**: each account found in SMS has **View details**: name the account (needed when the bank is unknown, shown as "Unknown bank ••4417"), pick its type and last digits, read each transaction's SMS, untick the ones that aren't yours, then **Add with N**. Unticked ones stay in the list. **Not a transaction** removes one (Undo for 10 seconds); **Not my account** removes them all and they don't come back. After you name an unknown bank's account, the next SMS from that sender with those digits goes to it. Older captures saved before the SMS text was kept have **Find SMS**.
 
+## Reminders and balance check
+
+Banks send no SMS for payments under ₹500, so small UPI and cash payments only get tracked if you type them in.
+
+- **Settings → Reminders** is your own list (up to 8): text, time, days, on or off. The defaults are 1:30 pm "Lunch or tea?" and 8:30 pm "Anything you paid today?" every day, plus a Sunday 10:00 am **Weekly balance check**. These replace the fixed 9 PM "Daily Spending Summary" and the weekly wallet-reconcile reminder.
+- Each reminder has three buttons: **Quick add** (reply "120 tea", "45 auto cash" or "1,200 groceries axis"; the category comes from that payee's history, the account from the last word or the last one you used; it's saved with the tag "Quick add"), **Snooze 1 h** and **Done for today**. Tapping the reminder opens Add transaction. A reply without an amount posts "Couldn't read", and tapping that opens Add transaction with your text in the note.
+- **Quiet when logged** (on by default) skips a reminder if you added a payment in the last 2 hours. The text says how many entries you made today and how many wait in Review. The next 7 days are planned ahead and re-planned whenever the app opens, after the background SMS check and after every add.
+- **Balance check** (Settings, or the weekly reminder): type the balance each bank, wallet and cash account really has. "₹340 not tracked" means payments were missed. Add the ones you remember (**Add a payment** opens Add transaction for that account), then **Save gap** records the rest as one "Unrecorded spends" entry so the balance matches. A higher balance offers **Save correction**. If payments are waiting in Review → Missed, it asks you to add those first.
+
+## Settings
+
+Settings opens with your name and UPI ID, then grouped cards with an icon and a status line on each row: **Sync** (SMS, Gmail with when it last checked, read-from date, Scan old SMS, Review), **Reminders & notifications**, **Money**, **Backup & security** (local and Drive backup status, fingerprint lock, dark mode), **More** and **Reset**.
+
+- **Reset settings** puts reminders, notification buttons, dark mode and the transaction list order back to their defaults. Transactions, accounts, budgets, goals, Gmail, Drive and the fingerprint lock are not touched.
+- **Delete all data** (moved here from Backup & restore) first offers **Back up first**, then needs DELETE typed. It erases everything on the phone, turns off SMS capture, signs out of Google, removes the Drive backup key and cancels every planned notification. Backups already in Google Drive stay.
+
 ## Data and recovery
 
 The first run migrates AsyncStorage to SQLite in a transaction and checks the row count. It retains user_transactions_backup and a complete sqlite_migration_backup in the original storage. Corrupt rows or duplicate IDs abort migration with a retry screen; original data remains available for recovery. Legacy imports do not record whether their balances were adjusted, so verify balances after migration.

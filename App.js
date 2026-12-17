@@ -23,6 +23,8 @@ import { AppState, InteractionManager, View } from 'react-native';
 
 // --- SCREENS ---
 import HomeScreen from './screens/HomeScreen';
+import RemindersScreen from './screens/RemindersScreen';
+import BalanceCheckScreen from './screens/BalanceCheckScreen';
 import AddTransactionScreen, { ExpenseRoute, IncomeRoute } from './screens/AddTransactionScreen';
 import WealthScreen from './screens/WealthScreen';
 import AddAssetScreen from './screens/AddAssetScreen';
@@ -62,7 +64,7 @@ import LoanLinkScreen from './screens/LoanLinkScreen';
 
 // --- UTILS ---
 import { registerBackgroundSync } from './utils/BackgroundSync';
-import { scheduleDailySummary } from './utils/NotificationService';
+import { planNotifications } from './utils/LogReminders';
 import { syncTrackingWithFlag, stopTracking } from './utils/SmsTracking';
 import { syncSms } from './utils/SmsSync';
 import { processRecurringTransactions } from './utils/RecurringEngine';
@@ -150,15 +152,13 @@ function AppContent() {
         await refreshBillReminders().catch(() => null); // E2: the next reminder after one has fired
         await maybeAutoBackup(); // daily Drive backup if the background task has not run
         await maybeCheckEmails(); // bank emails → Review → Missed, at most every 3 hours
+        await planNotifications(); // the owner's log reminders, quiet if something was just logged
       } catch (err) {
         console.warn('Catch-up error:', err);
       }
     }, CATCH_UP_EVERY_MS);
 
     async function setupApp() {
-      // Schedule daily summary notification
-      scheduleDailySummary();
-
       // Register background sync (polls Gmail + processes budgets)
       registerBackgroundSync();
 
@@ -236,6 +236,8 @@ function AppContent() {
         <Stack.Screen name="Savings" component={SavingsScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Recurring" component={RecurringScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Backup" component={BackupScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Reminders" component={RemindersScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="BalanceCheck" component={BalanceCheckScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Categories" component={CategoriesScreen} options={{ headerShown: false }} />
         <Stack.Screen name="PayeeRules" component={PayeeRulesScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Split" component={SplitScreen} options={{ headerShown: false }} />

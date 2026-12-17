@@ -16,7 +16,8 @@ import {
   signOutGoogle,
 } from './GoogleAuth';
 export { getStoredToken, GOOGLE_REDIRECT_URI as GMAIL_REDIRECT_URI } from './GoogleAuth';
-const SYNC = 'gmail_last_sync_time';
+export const GMAIL_SYNC_KEY = 'gmail_last_sync_time';
+const SYNC = GMAIL_SYNC_KEY;
 export const GMAIL_START_KEY = 'gmail_start_date'; // the owner's "read emails from" date (ISO)
 const REJECTED_KEY = 'rejected_sources';
 const DAY = 86400000;

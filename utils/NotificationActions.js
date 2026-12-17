@@ -15,6 +15,15 @@ import { getAll, updateInDb } from '../data/TransactionRepo';
 import { payeeKey, payeeName } from './PayeeMatch';
 import { shortAccountName } from './TransactionList';
 import { formatMoney } from './Format';
+import {
+  DONE_TODAY,
+  QUICK_ADD,
+  SNOOZE,
+  markDoneToday,
+  planNotifications,
+  snoozeReminder,
+} from './LogReminders';
+import { quickAdd } from './QuickAdd';
 
 export const BUTTONS_KEY = 'notif_category_buttons'; // Settings toggle, default on
 export const CATEGORISED_KEY = 'notif_categorised'; // [{ id, from, to, at }] for "apply to similar"
@@ -196,6 +205,61 @@ export const openPending = async (navigate) => {
 };
 
 /**
+ * Log reminders (utils/LogReminders): Quick add (typed reply), Snooze 1 h, Done for today; a tap
+ * opens Add transaction or Balance check. A reply that can't be read posts "Couldn't read" whose
+ * tap opens Add transaction with the text in the note.
+ */
+const handleReminder = async (response, req, data, actionId, navigate) => {
+  const dismiss = () =>
+    req?.identifier ? Notifications.dismissNotificationAsync(req.identifier).catch(() => null) : null;
+  if (actionId === QUICK_ADD) {
+    const text = response?.userText || '';
+    const r = await quickAdd(text);
+    await dismiss();
+    const channelId = await ensureQuietChannel();
+    const trigger = channelId ? { channelId } : null;
+    if (r.status === 'saved') {
+      const { title } = captureText(r.tx);
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: `Saved ${title}`,
+          body: `${r.tx.category} · ${r.tx.account} · Tap to change`,
+          sound: false,
+          data: { txId: String(r.tx.id), kind: 'saved', quiet: true },
+        },
+        trigger,
+      }).catch(() => null);
+      await planNotifications().catch(() => null);
+    } else {
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: text ? `Couldn't read "${text.slice(0, 40)}"` : 'Nothing was typed',
+          body: 'Type the amount first, like "120 tea". Tap to add it yourself.',
+          data: { kind: 'quick_add_failed', note: text.slice(0, 200) },
+        },
+        trigger,
+      }).catch(() => null);
+    }
+    return { status: r.status };
+  }
+  if (actionId === SNOOZE) {
+    await snoozeReminder(req?.content);
+    await dismiss();
+    return { status: 'snoozed' };
+  }
+  if (actionId === DONE_TODAY) {
+    await markDoneToday();
+    await dismiss();
+    return { status: 'done' };
+  }
+  if (navigate) {
+    if (data.screen === 'BalanceCheck') navigate('BalanceCheck');
+    else navigate('AddTransaction', data.note ? { prefill: { note: data.note } } : undefined);
+  }
+  return { status: 'opened' };
+};
+
+/**
  * Handle one notification response. Returns { status }: 'duplicate' | 'opened' | 'saved' |
  * 'unchanged' | 'missing' | 'ignored'. Never throws.
  */
@@ -217,6 +281,8 @@ export const handleResponse = async (response, { navigate } = {}) => {
       if (navigate) navigate('Backup');
       return { status: 'opened' };
     }
+    if (data.reminderId || data.kind === 'quick_add_failed')
+      return await handleReminder(response, req, data, actionId, navigate);
     if (!data.txId) return { status: 'ignored' };
     const action = parseAction(actionId);
     if (action.kind === 'open') {

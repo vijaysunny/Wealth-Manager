@@ -31,6 +31,7 @@ import { pickAnyFile, pickFromCamera } from '../utils/AttachmentPickers';
 import { parseAmount } from '../utils/Format';
 import { recentTags } from '../utils/Tags';
 import { dropUnreadable } from '../utils/MissedSms';
+import { noteLogged } from '../utils/LogReminders';
 import { shortAccountName } from '../utils/TransactionList';
 import { combineDateTime, formatDay, formatTime, isFuture } from '../utils/DateTime';
 import {
@@ -188,6 +189,7 @@ export default function AddTransactionScreen({ navigation, route, defaultType = 
         }
       }
       await Storage.setItem(LAST_ACCOUNT_KEY, String(account.id));
+      noteLogged().catch(() => null); // quiets the next "log your payments" reminder
       // D4 "Add by hand" from an SMS that couldn't be read: it leaves Review → Missed
       if (params.fromUnreadable) await dropUnreadable(params.fromUnreadable).catch(() => null);
       navigation.goBack();

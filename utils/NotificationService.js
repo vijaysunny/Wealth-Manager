@@ -61,31 +61,7 @@ export async function notificationsAllowed() {
   }
 }
 
-// 4. DAILY NIGHT SUMMARY (9 PM)
-export async function scheduleDailySummary() {
-  try {
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    const hasDaily = scheduled.some((n) => n.content.title === 'Daily Spending Summary');
-    if (!hasDaily) {
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Daily Spending Summary',
-          body: 'Tap to view your total spending for today.',
-        },
-        // expo-notifications 0.32 requires an explicit trigger type
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: 21,
-          // 9:00 PM
-          minute: 0,
-        },
-      });
-      console.log('✅ Daily 9PM Summary Scheduled');
-    }
-  } catch (e) {
-    console.warn('Daily summary scheduling failed:', e?.message || e);
-  }
-}
+// 4. The fixed 9 PM "Daily Spending Summary" was replaced by the owner's own list (utils/LogReminders).
 
 // 5. GENERAL BUDGET WARNING (Once per day)
 export async function sendBudgetAlert(message, force = false) {

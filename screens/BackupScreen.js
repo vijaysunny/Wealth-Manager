@@ -4,7 +4,7 @@
  * restore or merge (plain or encrypted), Google Drive auto-backup (DriveBackupCard), factory reset.
  */
 import React, { useCallback, useState } from 'react';
-import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, Text, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -17,8 +17,6 @@ import { getAll } from '../data/TransactionRepo';
 import { encryptBackup, decryptBackup } from '../utils/EncryptedBackup';
 import { mergeRestore } from '../utils/FeatureService';
 import { backupStatus, LAST_BACKUP_KEY } from '../utils/BackupReminder';
-import { setSmsTracking } from '../utils/SmsTracking';
-import { signOutGmail } from '../utils/GmailTracker';
 import { useTokens } from '../components/Theme';
 import { fonts, radius, space } from '../components/tokens';
 import { AppButton, Banner, Card, ScreenHeader, Section } from '../components/ui';
@@ -154,26 +152,6 @@ export default function BackupScreen({ navigation }) {
     );
   };
 
-  const reset = () =>
-    Alert.alert(
-      'Delete all data?',
-      'Every transaction, account, goal and setting on this phone is deleted. This cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete everything',
-          style: 'destructive',
-          onPress: () =>
-            run('reset', async () => {
-              await setSmsTracking(false);
-              await signOutGmail().catch(() => {});
-              await Storage.clear();
-              Alert.alert('Done', 'All data was deleted.');
-            }),
-        },
-      ]
-    );
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
       <ScreenHeader title="Backup & restore" onBack={() => navigation.goBack()} />
@@ -262,11 +240,6 @@ export default function BackupScreen({ navigation }) {
               onPress={restore}
             />
           </Card>
-        </Section>
-        <Section title="Danger zone">
-          <View>
-            <AppButton title="Delete all data" variant="danger" icon="trash-outline" onPress={reset} />
-          </View>
         </Section>
       </ScrollView>
     </SafeAreaView>
